@@ -1,28 +1,39 @@
+import dns from "node:dns";
+dns.setServers(["8.8.8.8", "1.1.1.1"]);
+
+import "dotenv/config";
 import express from "express";
 import cors from "cors";
+import { connectDB } from "./config/db.js";
+import Job from "./models/Job.js";
 
 const app = express();
 
-app.use(cors());           // React වෙතින් ඉල්ලීම් වලට ඉඩ දෙනවා
-app.use(express.json());   // ඉල්ලීමේ JSON දත්ත කියවන්න
+app.use(cors());
+app.use(express.json());
 
-// පළමු route එක
 app.get("/", (req, res) => {
   res.json({ message: "TalentBridge API is running" });
 });
 
-// Jobs route එක (දැනට සරල දත්ත; පසුව MongoDB එකෙන්)
-const jobs = [
-  { id: 1, title: "Frontend Developer Intern", company: "AT Digital", location: "Colombo", type: "internship" },
-  { id: 2, title: "Data Analyst Intern", company: "ABC Ltd", location: "Kandy", type: "internship" },
-  { id: 3, title: "DevOps Engineer", company: "XYZ", location: "Colombo", type: "job" },
-];
+// සියලු jobs (search සහ filter සමඟ)
+app.get("/api/jobs", async (req, res) => {
+  try {
+    const { type, location, search } = req.query;
+    const filter = { isOpen: true };
+    if (type) filter.type = type;
+    if (location) filter.location = location;
+    if (search) filter.title = { $regex: search, $options: "i" };
 
-app.get("/api/jobs", (req, res) => {
-  res.json(jobs);
+    const jobs = await Job.find(filter).sort({ createdAt: -1 });
+    res.json(jobs);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
 });
 
-const PORT = 5000;
-app.listen(PORT, () => {
-  console.log(`Server running on http://localhost:${PORT}`);
+const PORT = process.env.PORT || 5000;
+
+connectDB().then(() => {
+  app.listen(PORT, () => console.log(`Server running on http://localhost:${PORT}`));
 });
