@@ -1,23 +1,19 @@
-import { useState, useEffect } from "react";
+import { Routes, Route } from "react-router-dom";
+import Navbar from "./components/Navbar";
+import Home from "./pages/Home";
+import Jobs from "./pages/Jobs";
+import JobDetails from "./pages/JobDetails";
 
 function App() {
-  const [jobs, setJobs] = useState([]);
-
-  useEffect(() => {
-    fetch("http://localhost:5000/api/jobs")
-      .then((res) => res.json())
-      .then((data) => setJobs(data));
-  }, []);
-
   return (
-    <div className="min-h-screen bg-slate-900 text-white p-8">
-      <h1 className="text-3xl font-bold mb-6">Jobs from my server</h1>
-      {jobs.map((job) => (
-        <div key={job._id} className="bg-white text-gray-900 p-4 rounded-lg mb-3">
-          <h3 className="font-bold">{job.title}</h3>
-          <p>{job.company} • {job.location}</p>
-        </div>
-      ))}
+    <div className="min-h-screen bg-slate-900 text-white">
+      <Navbar />
+      <Routes>
+        <Route path="/" element={<Home />} />
+        <Route path="/jobs" element={<Jobs />} />
+        <Route path="/jobs/:id" element={<JobDetails />} />
+        <Route path="*" element={<h2 className="p-8">404 - Page not found</h2>} />
+      </Routes>
     </div>
   );
 }
