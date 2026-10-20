@@ -2,6 +2,7 @@ import dns from "node:dns";
 dns.setServers(["8.8.8.8", "1.1.1.1"]);
 
 import "dotenv/config";
+import applicationRoutes from "./routes/applicationRoutes.js";
 import express from "express";
 import cors from "cors";
 import { connectDB } from "./config/db.js";
@@ -41,6 +42,8 @@ app.get("/api/jobs/:id", async (req, res) => {
     res.status(400).json({ message: "Invalid job id" });
   }
 });
+
+app.use("/api/applications", applicationRoutes);
 
 const PORT = process.env.PORT || 5000;
 
