@@ -13,6 +13,7 @@ function JobDetails() {
   const [message, setMessage] = useState("");
   const [applied, setApplied] = useState(false);
   const [applying, setApplying] = useState(false);
+  const [gap, setGap] = useState(null);
 
   // Job විස්තර ගැනීම
   useEffect(() => {
@@ -28,10 +29,18 @@ function JobDetails() {
     load();
   }, [id]);
 
+  // Skill gap (login වී ඇති විට පමණක්)
+  useEffect(() => {
+    if (!user) return;
+    apiFetch(`/api/roadmap/${id}`)
+      .then(setGap)
+      .catch(() => setGap(null));
+  }, [id, user]);
+
   // Apply කිරීම
   const handleApply = async () => {
     if (!user) {
-      navigate("/login"); // login වී නැත්නම් Login පිටුවට
+      navigate("/login");
       return;
     }
 
@@ -83,6 +92,52 @@ function JobDetails() {
           </span>
         ))}
       </div>
+
+      {/* Skill match සහ roadmap */}
+      {gap && (
+        <div className="mt-8 bg-slate-800 rounded-xl p-5">
+          <h2 className="text-xl font-bold">
+            Your skill match: {gap.matchPercent}%
+          </h2>
+
+          <div className="w-full bg-slate-700 rounded-full h-3 mt-3">
+            <div
+              className="bg-green-500 h-3 rounded-full"
+              style={{ width: `${gap.matchPercent}%` }}
+            />
+          </div>
+
+          {gap.matched.length > 0 && (
+            <p className="mt-3 text-green-300">
+              ✔ You have: {gap.matched.join(", ")}
+            </p>
+          )}
+
+          {gap.missing.length > 0 && (
+            <div className="mt-3">
+              <p className="font-semibold">📚 Skills to learn (your roadmap):</p>
+              <ul className="list-disc ml-6 mt-1 space-y-1">
+                {gap.missing.map((m) => (
+                  <li key={m.skill}>
+                    {m.resource ? (
+                      <a
+                        href={m.resource.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-purple-300 underline"
+                      >
+                        {m.skill}
+                      </a>
+                    ) : (
+                      m.skill
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
 
       <button
         onClick={handleApply}

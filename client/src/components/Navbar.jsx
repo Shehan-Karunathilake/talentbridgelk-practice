@@ -18,15 +18,27 @@ function Navbar() {
 
         {/* Student ට පමණක් */}
         {user && role === "student" && (
-          <NavLink to="/dashboard" className={linkClass}>
-            My Applications
-          </NavLink>
+          <>
+            <NavLink to="/dashboard" className={linkClass}>
+              My Applications
+            </NavLink>
+            <NavLink to="/profile" className={linkClass}>
+              My Profile
+            </NavLink>
+          </>
         )}
 
         {/* Employer / Admin ට පමණක් */}
         {user && (role === "employer" || role === "admin") && (
           <NavLink to="/employer" className={linkClass}>
             Employer Dashboard
+          </NavLink>
+        )}
+
+        {/* Admin ට පමණක් */}
+        {user && role === "admin" && (
+          <NavLink to="/admin" className={linkClass}>
+            Admin
           </NavLink>
         )}
       </nav>
