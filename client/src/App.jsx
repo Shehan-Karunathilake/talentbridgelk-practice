@@ -7,17 +7,21 @@ import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
 import EmployerDashboard from "./pages/EmployerDashboard";
 import ProtectedRoute from "./components/ProtectedRoute";
+import Profile from "./pages/Profile";
+import AdminDashboard from "./pages/AdminDashboard";
 
 function App() {
   return (
     <div className="min-h-screen bg-slate-900 text-white">
       <Navbar />
       <Routes>
+        {/* සැමට විවෘත */}
         <Route path="/" element={<Home />} />
         <Route path="/jobs" element={<Jobs />} />
         <Route path="/jobs/:id" element={<JobDetails />} />
         <Route path="/login" element={<Login />} />
 
+        {/* Student ට පමණයි */}
         <Route
           path="/dashboard"
           element={
@@ -26,12 +30,31 @@ function App() {
             </ProtectedRoute>
           }
         />
+        <Route
+          path="/profile"
+          element={
+            <ProtectedRoute roles={["student"]}>
+              <Profile />
+            </ProtectedRoute>
+          }
+        />
 
+        {/* Employer / Admin ට පමණයි */}
         <Route
           path="/employer"
           element={
             <ProtectedRoute roles={["employer", "admin"]}>
               <EmployerDashboard />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Admin ට පමණයි */}
+        <Route
+          path="/admin"
+          element={
+            <ProtectedRoute roles={["admin"]}>
+              <AdminDashboard />
             </ProtectedRoute>
           }
         />
