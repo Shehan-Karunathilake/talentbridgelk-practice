@@ -7,6 +7,8 @@ import express from "express";
 import cors from "cors";
 import { connectDB } from "./config/db.js";
 import Job from "./models/Job.js";
+import profileRoutes from "./routes/profileRoutes.js";
+import employerRoutes from "./routes/employerRoutes.js";
 
 const app = express();
 
@@ -44,6 +46,8 @@ app.get("/api/jobs/:id", async (req, res) => {
 });
 
 app.use("/api/applications", applicationRoutes);
+app.use("/api/profile", profileRoutes);
+app.use("/api/employer", employerRoutes);
 
 const PORT = process.env.PORT || 5000;
 
