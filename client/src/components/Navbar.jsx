@@ -15,6 +15,13 @@ function Navbar() {
       <nav className="flex gap-6">
         <NavLink to="/" className={linkClass}>Home</NavLink>
         <NavLink to="/jobs" className={linkClass}>Jobs/Interns</NavLink>
+
+        {/* Login වී ඇත්නම් පමණක් පෙනේ */}
+        {user && (
+          <NavLink to="/dashboard" className={linkClass}>
+            My Applications
+          </NavLink>
+        )}
       </nav>
 
       {user ? (
@@ -28,7 +35,10 @@ function Navbar() {
           </button>
         </div>
       ) : (
-        <Link to="/login" className="bg-white text-gray-900 px-5 py-2 rounded-full font-semibold">
+        <Link
+          to="/login"
+          className="bg-white text-gray-900 px-5 py-2 rounded-full font-semibold"
+        >
           Sign in
         </Link>
       )}
