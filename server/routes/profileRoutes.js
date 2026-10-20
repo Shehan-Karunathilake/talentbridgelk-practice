@@ -38,4 +38,25 @@ router.post("/", requireAuth, async (req, res) => {
   }
 });
 
+// මගේ profile යාවත්කාලීන (role වෙනස් කළ නොහැක)
+router.put("/me", requireAuth, async (req, res) => {
+  try {
+    const { name, degree, university, skills } = req.body;
+    const profile = await Profile.findOneAndUpdate(
+      { userId: req.user.id },
+      {
+        name,
+        degree,
+        university,
+        skills: Array.isArray(skills) ? skills : [],
+        email: req.user.email,
+      },
+      { new: true, upsert: true, runValidators: true }
+    );
+    res.json(profile);
+  } catch (error) {
+    res.status(400).json({ message: error.message });
+  }
+});
+
 export default router;

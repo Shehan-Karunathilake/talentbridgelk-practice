@@ -6,6 +6,10 @@ const profileSchema = new mongoose.Schema(
     email:       String,
     role:        { type: String, enum: ["student", "employer", "admin"], default: "student" },
     companyName: String, // employers සඳහා
+    name:       String,
+    degree:     String,
+    university: String,
+    skills:     [String],
   },
   { timestamps: true }
 );
