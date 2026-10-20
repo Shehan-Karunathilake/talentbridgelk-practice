@@ -1,12 +1,12 @@
 import { Link, NavLink } from "react-router-dom";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/useAuth";
 import { supabase } from "../lib/supabase";
 
 const linkClass = ({ isActive }) =>
   isActive ? "text-purple-300 font-semibold" : "hover:text-purple-300";
 
 function Navbar() {
-  const { user } = useAuth();
+  const { user, role } = useAuth();
 
   return (
     <header className="flex items-center justify-between p-4 px-8">
@@ -16,10 +16,17 @@ function Navbar() {
         <NavLink to="/" className={linkClass}>Home</NavLink>
         <NavLink to="/jobs" className={linkClass}>Jobs/Interns</NavLink>
 
-        {/* Login වී ඇත්නම් පමණක් පෙනේ */}
-        {user && (
+        {/* Student ට පමණක් */}
+        {user && role === "student" && (
           <NavLink to="/dashboard" className={linkClass}>
             My Applications
+          </NavLink>
+        )}
+
+        {/* Employer / Admin ට පමණක් */}
+        {user && (role === "employer" || role === "admin") && (
+          <NavLink to="/employer" className={linkClass}>
+            Employer Dashboard
           </NavLink>
         )}
       </nav>
