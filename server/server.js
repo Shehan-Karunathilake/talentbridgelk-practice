@@ -2,13 +2,15 @@ import dns from "node:dns";
 dns.setServers(["8.8.8.8", "1.1.1.1"]);
 
 import "dotenv/config";
-import applicationRoutes from "./routes/applicationRoutes.js";
 import express from "express";
 import cors from "cors";
 import { connectDB } from "./config/db.js";
 import Job from "./models/Job.js";
+import applicationRoutes from "./routes/applicationRoutes.js";
 import profileRoutes from "./routes/profileRoutes.js";
 import employerRoutes from "./routes/employerRoutes.js";
+import roadmapRoutes from "./routes/roadmapRoutes.js";
+import adminRoutes from "./routes/adminRoutes.js";
 
 const app = express();
 
@@ -35,6 +37,7 @@ app.get("/api/jobs", async (req, res) => {
   }
 });
 
+// එක job එකක්
 app.get("/api/jobs/:id", async (req, res) => {
   try {
     const job = await Job.findById(req.params.id);
@@ -45,9 +48,12 @@ app.get("/api/jobs/:id", async (req, res) => {
   }
 });
 
+// Routes
 app.use("/api/applications", applicationRoutes);
 app.use("/api/profile", profileRoutes);
 app.use("/api/employer", employerRoutes);
+app.use("/api/roadmap", roadmapRoutes);
+app.use("/api/admin", adminRoutes);
 
 const PORT = process.env.PORT || 5000;
 
