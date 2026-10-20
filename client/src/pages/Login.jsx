@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabase";
+import { apiFetch } from "../lib/api";
 
 function Login() {
   const [email, setEmail] = useState("");
@@ -8,17 +9,47 @@ function Login() {
   const [isRegister, setIsRegister] = useState(false);
   const [message, setMessage] = useState("");
   const navigate = useNavigate();
+  const [role, setRole] = useState("student");
+  const [companyName, setCompanyName] = useState("");
 
   const handleSubmit = async (e) => {
-    e.preventDefault(); // form submit වී page refresh වීම නවත්වන්න
+    e.preventDefault();
     setMessage("");
 
-    const { error } = isRegister
-      ? await supabase.auth.signUp({ email, password })
-      : await supabase.auth.signInWithPassword({ email, password });
+    if (isRegister && role === "employer" && !companyName.trim()) {
+      return setMessage("Company name is required for employer accounts.");
+    }
 
-    if (error) return setMessage(error.message);
-    navigate("/jobs");
+    try {
+      const authResult = isRegister
+        ? await supabase.auth.signUp({ email, password })
+        : await supabase.auth.signInWithPassword({ email, password });
+
+      if (authResult.error) return setMessage(authResult.error.message);
+
+      let session = authResult.data?.session;
+      if (isRegister && !session) {
+        const signInResult = await supabase.auth.signInWithPassword({ email, password });
+        if (signInResult.error) return setMessage(signInResult.error.message);
+        session = signInResult.data?.session;
+      }
+
+      if (!session) {
+        return setMessage("Please confirm your email before signing in.");
+      }
+
+      if (isRegister) {
+        await apiFetch("/api/profile", {
+          method: "POST",
+          body: JSON.stringify({ role, companyName: companyName.trim() }),
+        });
+      }
+
+      const profile = await apiFetch("/api/profile/me");
+      navigate(profile.role === "employer" ? "/employer" : "/dashboard");
+    } catch (error) {
+      setMessage(error.message || "Unable to complete sign in.");
+    }
   };
 
   return (
@@ -42,6 +73,28 @@ function Login() {
         onChange={(e) => setPassword(e.target.value)}
         className="w-full p-3 rounded text-gray-900 bg-white"
       />
+
+      {isRegister && (
+        <>
+          <select
+            value={role}
+            onChange={(e) => setRole(e.target.value)}
+            className="w-full p-3 rounded text-gray-900 bg-white"
+          >
+            <option value="student">I'm a Student / Job seeker</option>
+            <option value="employer">I'm an Employer</option>
+          </select>
+          {role === "employer" && (
+            <input
+              placeholder="Company name"
+              required
+              value={companyName}
+              onChange={(e) => setCompanyName(e.target.value)}
+              className="w-full p-3 rounded text-gray-900 bg-white"
+            />
+          )}
+        </>
+      )}
 
       <button className="w-full bg-purple-700 hover:bg-purple-800 py-3 rounded-full font-semibold">
         {isRegister ? "Register" : "Sign in"}
