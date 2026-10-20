@@ -9,6 +9,7 @@ const jobSchema = new mongoose.Schema(
     stipend:  { type: Number, min: 0 },
     skills:   [String],
     isOpen:   { type: Boolean, default: true },
+    postedBy: { type: String },   // job එක දැමූ employer ගේ Supabase user id
   },
   { timestamps: true }
 );
