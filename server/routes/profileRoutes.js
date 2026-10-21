@@ -6,22 +6,19 @@ const router = Router();
 
 // මගේ profile (role සමඟ)
 router.get("/me", requireAuth, async (req, res) => {
-  const profile = await Profile.findOne({ userId: req.user.id });
-  res.json(profile || { userId: req.user.id, role: "student" });
+  try {
+    const profile = await Profile.findOne({ userId: req.user.id });
+    res.json(profile || { userId: req.user.id, role: "student" });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
 });
 
-// Register වූ පසු profile සෑදීම/යාවත්කාලීන
+// Register වූ පසු profile සෑදීම
 router.post("/", requireAuth, async (req, res) => {
   try {
     const { role, companyName } = req.body;
     const safeRole = role === "employer" ? "employer" : "student"; // admin කිසිවිටක නොවේ
-
-    if (safeRole === "employer") {
-      const normalizedCompanyName = typeof companyName === "string" ? companyName.trim() : "";
-      if (!normalizedCompanyName) {
-        return res.status(400).json({ message: "Company name is required for employer accounts." });
-      }
-    }
 
     const existing = await Profile.findOne({ userId: req.user.id });
     if (existing) return res.json(existing); // role නැවත වෙනස් කළ නොහැක
@@ -30,7 +27,7 @@ router.post("/", requireAuth, async (req, res) => {
       userId: req.user.id,
       email: req.user.email,
       role: safeRole,
-      companyName: safeRole === "employer" ? companyName?.trim() : undefined,
+      companyName: safeRole === "employer" ? companyName : undefined,
     });
     res.status(201).json(profile);
   } catch (error) {
@@ -41,16 +38,20 @@ router.post("/", requireAuth, async (req, res) => {
 // මගේ profile යාවත්කාලීන (role වෙනස් කළ නොහැක)
 router.put("/me", requireAuth, async (req, res) => {
   try {
-    const { name, degree, university, skills } = req.body;
+    const { name, degree, university, skills, cvUrl } = req.body;
+
+    const update = {
+      name,
+      degree,
+      university,
+      skills: Array.isArray(skills) ? skills : [],
+      email: req.user.email,
+    };
+    if (cvUrl) update.cvUrl = cvUrl; // CV upload කළ විට පමණක්
+
     const profile = await Profile.findOneAndUpdate(
       { userId: req.user.id },
-      {
-        name,
-        degree,
-        university,
-        skills: Array.isArray(skills) ? skills : [],
-        email: req.user.email,
-      },
+      { $set: update, $setOnInsert: { role: "student" } },
       { new: true, upsert: true, runValidators: true }
     );
     res.json(profile);

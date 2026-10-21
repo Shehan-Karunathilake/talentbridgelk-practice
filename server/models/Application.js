@@ -2,10 +2,15 @@ import mongoose from "mongoose";
 
 const applicationSchema = new mongoose.Schema(
   {
-    job:       { type: mongoose.Schema.Types.ObjectId, ref: "Job", required: true },
-    studentId: { type: String, required: true },   // Supabase user id
+    job:          { type: mongoose.Schema.Types.ObjectId, ref: "Job", required: true },
+    studentId:    { type: String, required: true },   // Supabase user id
     studentEmail: { type: String },
-    status:    { type: String, enum: ["pending", "shortlisted", "rejected", "accepted"], default: "pending" },
+    resumeLink:   { type: String },                   // Apply කළ වේලාවේ CV link එක
+    status: {
+      type: String,
+      enum: ["pending", "shortlisted", "rejected", "accepted"],
+      default: "pending",
+    },
   },
   { timestamps: true }
 );

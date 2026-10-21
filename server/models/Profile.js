@@ -10,6 +10,7 @@ const profileSchema = new mongoose.Schema(
     degree:     String,
     university: String,
     skills:     [String],
+    cvUrl:      String,
   },
   { timestamps: true }
 );
