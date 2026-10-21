@@ -42,6 +42,7 @@ function EmployerDashboard() {
     setForm((current) => ({ ...current, [name]: value }));
   };
 
+  // Job post කිරීම
   const handleSubmit = async (event) => {
     event.preventDefault();
     setError("");
@@ -62,7 +63,7 @@ function EmployerDashboard() {
 
       setForm(emptyForm);
       setMessage("Job posted ✔");
-      setRefresh((n) => n + 1); // jobs ලැයිස්තුව නැවත ගන්න
+      setRefresh((n) => n + 1);
     } catch (err) {
       setError(err.message || "Unable to post job.");
     }
@@ -92,19 +93,17 @@ function EmployerDashboard() {
     }
   };
 
+  // Job මැකීම
   const deleteJob = async (id) => {
-  if (!window.confirm("Delete this job and its applications?")) return;
-  try {
-    await apiFetch(`/api/employer/jobs/${id}`, { method: "DELETE" });
-    if (selectedJob?._id === id) setSelectedJob(null);
-    setRefresh((n) => n + 1);
-  } catch (err) {
-    setError(err.message);
-   } 
- };
-
-
-
+    if (!window.confirm("Delete this job and its applications?")) return;
+    try {
+      await apiFetch(`/api/employer/jobs/${id}`, { method: "DELETE" });
+      if (selectedJob?._id === id) setSelectedJob(null);
+      setRefresh((n) => n + 1);
+    } catch (err) {
+      setError(err.message);
+    }
+  };
 
   const inputClass = "w-full p-3 rounded text-gray-900 bg-white";
 
@@ -147,26 +146,32 @@ function EmployerDashboard() {
           <p className="text-slate-300">No jobs posted yet.</p>
         ) : (
           jobs.map((job) => (
-  <div key={job._id} className="bg-slate-800 p-4 rounded-xl">
-    <div className="flex justify-between items-center gap-4">
-      <div>
-        <h3 className="font-semibold text-lg">{job.title}</h3>
-        <p className="text-slate-300">{job.company} • {job.location}</p>
-        <p className="text-sm text-slate-300">
-          {job.stipend ? `Rs. ${job.stipend.toLocaleString()}` : "Stipend not specified"}
-        </p>
-      </div>
-      <div className="flex gap-2">
-        <button onClick={() => viewApplicants(job)} className="bg-purple-700 hover:bg-purple-800 px-3 py-1 rounded-full text-sm">
-          Applicants
-        </button>
-        <button onClick={() => deleteJob(job._id)} className="bg-red-600 hover:bg-red-700 px-3 py-1 rounded-full text-sm">
-          Delete
-        </button>
-      </div>
-    </div>
-  </div>
-))
+            <div key={job._id} className="bg-slate-800 p-4 rounded-xl">
+              <div className="flex justify-between items-center gap-4">
+                <div>
+                  <h3 className="font-semibold text-lg">{job.title}</h3>
+                  <p className="text-slate-300">{job.company} • {job.location}</p>
+                  <p className="text-sm text-slate-300">
+                    {job.stipend ? `Rs. ${job.stipend.toLocaleString()}` : "Stipend not specified"}
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => viewApplicants(job)}
+                    className="bg-purple-700 hover:bg-purple-800 px-3 py-1 rounded-full text-sm"
+                  >
+                    Applicants
+                  </button>
+                  <button
+                    onClick={() => deleteJob(job._id)}
+                    className="bg-red-600 hover:bg-red-700 px-3 py-1 rounded-full text-sm"
+                  >
+                    Delete
+                  </button>
+                </div>
+              </div>
+            </div>
+          ))
         )}
       </div>
 
@@ -180,12 +185,28 @@ function EmployerDashboard() {
               <div>
                 <p className="font-semibold">{app.studentEmail}</p>
                 <p className="text-sm text-gray-600">Status: {app.status}</p>
+                {app.resumeLink && (
+                  <a
+                    href={app.resumeLink}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-sm text-purple-700 underline"
+                  >
+                    View CV
+                  </a>
+                )}
               </div>
               <div className="flex gap-2">
-                <button onClick={() => updateStatus(app._id, "shortlisted")} className="bg-green-600 text-white px-3 py-1 rounded-full text-sm">
+                <button
+                  onClick={() => updateStatus(app._id, "shortlisted")}
+                  className="bg-green-600 text-white px-3 py-1 rounded-full text-sm"
+                >
                   Shortlist
                 </button>
-                <button onClick={() => updateStatus(app._id, "rejected")} className="bg-red-600 text-white px-3 py-1 rounded-full text-sm">
+                <button
+                  onClick={() => updateStatus(app._id, "rejected")}
+                  className="bg-red-600 text-white px-3 py-1 rounded-full text-sm"
+                >
                   Reject
                 </button>
               </div>
