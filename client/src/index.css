@@ -1,1 +1,38 @@
 @import "tailwindcss";
+
+@theme {
+  /* Background layers (අඳුරේ සිට ආලෝකය දක්වා) */
+  --color-bg: #0b0b14;
+  --color-surface: #14141f;
+  --color-surface-2: #1d1d2e;
+  --color-border: #2e2e45;
+
+  /* Brand purple */
+  --color-brand-400: #a78bfa;
+  --color-brand-500: #8b5cf6;
+  --color-brand-600: #7c3aed;
+  --color-brand-700: #6d28d9;
+
+  /* Text (contrast ඉහළයි) */
+  --color-text: #f4f4f8;
+  --color-muted: #a1a1b5;
+
+  /* Status */
+  --color-success: #22c55e;
+  --color-warning: #f59e0b;
+  --color-danger: #ef4444;
+  --color-info: #38bdf8;
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+/* Keyboard focus පැහැදිලිව පෙනීමට (accessibility) */
+:focus-visible {
+  outline: 2px solid var(--color-brand-400);
+  outline-offset: 2px;
+}
