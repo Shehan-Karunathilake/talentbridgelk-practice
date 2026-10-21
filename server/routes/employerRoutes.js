@@ -60,4 +60,16 @@ router.patch("/applications/:id/status", async (req, res) => {
   }
 });
 
+// තමන්ගේ job එකක් මකන්න
+router.delete("/jobs/:id", async (req, res) => {
+  try {
+    const job = await Job.findOneAndDelete({ _id: req.params.id, postedBy: req.user.id });
+    if (!job) return res.status(404).json({ message: "Job not found" });
+    await Application.deleteMany({ job: job._id });
+    res.json({ message: "Job deleted" });
+  } catch {
+    res.status(400).json({ message: "Invalid job id" });
+  }
+});
+
 export default router;
