@@ -2,16 +2,23 @@ import { Router } from "express";
 import Job from "../models/Job.js";
 import Application from "../models/Application.js";
 import { requireAuth, requireRole } from "../middleware/auth.js";
+import { sendEmail } from "../utils/email.js";
 
 const router = Router();
-router.use(requireAuth, requireRole("employer", "admin")); // මෙම file එකේ සියල්ලටම
+
+// මෙම file එකේ සියලු routes වලට login + role පරීක්ෂාව
+router.use(requireAuth, requireRole("employer", "admin"));
 
 // Job එකක් post කිරීම
 router.post("/jobs", async (req, res) => {
   try {
     const { title, company, location, type, stipend, skills } = req.body;
     const job = await Job.create({
-      title, company, location, type, stipend,
+      title,
+      company,
+      location,
+      type,
+      stipend,
       skills: Array.isArray(skills) ? skills : [],
       postedBy: req.user.id,
     });
@@ -23,8 +30,12 @@ router.post("/jobs", async (req, res) => {
 
 // මගේ jobs
 router.get("/jobs", async (req, res) => {
-  const jobs = await Job.find({ postedBy: req.user.id }).sort({ createdAt: -1 });
-  res.json(jobs);
+  try {
+    const jobs = await Job.find({ postedBy: req.user.id }).sort({ createdAt: -1 });
+    res.json(jobs);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
 });
 
 // එක job එකක applicants (තමන්ගේ job එකක් නම් පමණයි)
@@ -35,7 +46,20 @@ router.get("/jobs/:id/applications", async (req, res) => {
 
     const applications = await Application.find({ job: job._id }).sort({ createdAt: -1 });
     res.json(applications);
-  } catch (error) {
+  } catch {
+    res.status(400).json({ message: "Invalid job id" });
+  }
+});
+
+// තමන්ගේ job එකක් මකන්න (applications සමඟ)
+router.delete("/jobs/:id", async (req, res) => {
+  try {
+    const job = await Job.findOneAndDelete({ _id: req.params.id, postedBy: req.user.id });
+    if (!job) return res.status(404).json({ message: "Job not found" });
+
+    await Application.deleteMany({ job: job._id });
+    res.json({ message: "Job deleted" });
+  } catch {
     res.status(400).json({ message: "Invalid job id" });
   }
 });
@@ -54,21 +78,17 @@ router.patch("/applications/:id/status", async (req, res) => {
 
     application.status = status;
     await application.save(); // enum validation ස්වයංක්‍රීයව
+
+    // Student ට email (අසාර්ථක වුවත් ප්‍රධාන ක්‍රියාවලිය නොකඩේ)
+    sendEmail(
+      application.studentEmail,
+      `Application update: ${application.job.title}`,
+      `Hi,\n\nYour application for "${application.job.title}" is now: ${status.toUpperCase()}.\n\nTalentBridge LK`
+    );
+
     res.json(application);
   } catch (error) {
     res.status(400).json({ message: error.message });
-  }
-});
-
-// තමන්ගේ job එකක් මකන්න
-router.delete("/jobs/:id", async (req, res) => {
-  try {
-    const job = await Job.findOneAndDelete({ _id: req.params.id, postedBy: req.user.id });
-    if (!job) return res.status(404).json({ message: "Job not found" });
-    await Application.deleteMany({ job: job._id });
-    res.json({ message: "Job deleted" });
-  } catch {
-    res.status(400).json({ message: "Invalid job id" });
   }
 });
 
