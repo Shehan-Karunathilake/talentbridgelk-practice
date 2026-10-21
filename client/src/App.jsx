@@ -1,4 +1,5 @@
 import { Routes, Route } from "react-router-dom";
+import { Toaster } from "react-hot-toast";
 import Navbar from "./components/Navbar";
 import Home from "./pages/Home";
 import Jobs from "./pages/Jobs";
@@ -12,8 +13,20 @@ import AdminDashboard from "./pages/AdminDashboard";
 
 function App() {
   return (
-    <div className="min-h-screen bg-slate-900 text-white">
+    <div className="min-h-screen bg-bg text-text">
+      <Toaster
+        position="top-right"
+        toastOptions={{
+          style: {
+            background: "#1d1d2e",
+            color: "#f4f4f8",
+            border: "1px solid #2e2e45",
+          },
+        }}
+      />
+
       <Navbar />
+
       <Routes>
         {/* සැමට විවෘත */}
         <Route path="/" element={<Home />} />
