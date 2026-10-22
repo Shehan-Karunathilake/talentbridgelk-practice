@@ -19,6 +19,8 @@ function Navbar() {
     <>
       <NavLink to="/" className={linkClass} onClick={close}>Home</NavLink>
       <NavLink to="/jobs" className={linkClass} onClick={close}>Jobs / Interns</NavLink>
+      <NavLink to="/about" className={linkClass} onClick={close}>About</NavLink>
+      <NavLink to="/faq" className={linkClass} onClick={close}>FAQ</NavLink>
 
       {user && role === "student" && (
         <>
