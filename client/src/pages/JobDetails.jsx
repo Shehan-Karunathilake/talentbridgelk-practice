@@ -1,7 +1,19 @@
 import { useState, useEffect } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
+import toast from "react-hot-toast";
+import {
+  ArrowLeft,
+  MapPin,
+  Banknote,
+  CheckCircle2,
+  BookOpen,
+  Heart,
+} from "lucide-react";
 import { useAuth } from "../context/useAuth";
 import { apiFetch, API } from "../lib/api";
+import Card from "../components/ui/Card";
+import Badge from "../components/ui/Badge";
+import Button from "../components/ui/Button";
 
 function JobDetails() {
   const { id } = useParams();
@@ -10,10 +22,10 @@ function JobDetails() {
 
   const [job, setJob] = useState(null);
   const [error, setError] = useState(null);
-  const [message, setMessage] = useState("");
   const [applied, setApplied] = useState(false);
   const [applying, setApplying] = useState(false);
   const [gap, setGap] = useState(null);
+  const [saved, setSaved] = useState(false);
 
   // Job විස්තර ගැනීම
   useEffect(() => {
@@ -40,114 +52,162 @@ function JobDetails() {
   // Apply කිරීම
   const handleApply = async () => {
     if (!user) {
+      toast("Please sign in to apply");
       navigate("/login");
       return;
     }
 
     try {
       setApplying(true);
-      setMessage("");
       await apiFetch("/api/applications", {
         method: "POST",
         body: JSON.stringify({ jobId: id }),
       });
       setApplied(true);
-      setMessage("Applied successfully ✔");
+      toast.success("Applied successfully!");
     } catch (err) {
-      setMessage(err.message);
+      toast.error(err.message);
     } finally {
       setApplying(false);
     }
   };
 
-  if (error) return <p className="p-8 text-red-400">{error}</p>;
-  if (!job) return <p className="p-8">Loading...</p>;
+  // Save / unsave
+  const toggleSave = async () => {
+    if (!user) {
+      toast("Please sign in to save jobs");
+      navigate("/login");
+      return;
+    }
+    try {
+      const res = await apiFetch(`/api/profile/saved/${id}`, { method: "POST" });
+      setSaved(res.saved);
+      toast.success(res.saved ? "Job saved" : "Removed from saved");
+    } catch (err) {
+      toast.error(err.message);
+    }
+  };
+
+  if (error) return <p className="p-8 text-danger">{error}</p>;
+  if (!job) return <p className="p-8 text-muted">Loading...</p>;
+
+  const matchColor = !gap
+    ? ""
+    : gap.matchPercent >= 70
+    ? "bg-success"
+    : gap.matchPercent >= 40
+    ? "bg-warning"
+    : "bg-danger";
 
   return (
-    <div className="max-w-3xl mx-auto p-6">
-      <Link to="/jobs" className="text-purple-300 hover:underline">
-        ← Back to jobs
+    <div className="max-w-3xl mx-auto px-4 py-8">
+      <Link
+        to="/jobs"
+        className="inline-flex items-center gap-1 text-sm text-brand-400 hover:underline"
+      >
+        <ArrowLeft size={16} /> Back to jobs
       </Link>
 
-      <h1 className="text-3xl font-bold mt-4">{job.title}</h1>
-      <p className="opacity-80 mt-1">
-        {job.company} • {job.location}
-      </p>
+      <Card className="mt-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-bold">{job.title}</h1>
+            <p className="text-muted mt-1">{job.company}</p>
+          </div>
+          <Badge tone="brand">{job.type}</Badge>
+        </div>
 
-      <span className="inline-block mt-3 text-xs bg-purple-100 text-purple-800 px-2 py-1 rounded-full">
-        {job.type}
-      </span>
-
-      <p className="mt-4 font-semibold">
-        {job.stipend
-          ? `Rs. ${job.stipend.toLocaleString()}`
-          : "Stipend not specified"}
-      </p>
-
-      <h2 className="text-xl font-bold mt-6 mb-2">Required skills</h2>
-      <div className="flex flex-wrap gap-2">
-        {job.skills?.map((s) => (
-          <span key={s} className="bg-white/10 px-3 py-1 rounded-full text-sm">
-            {s}
+        <div className="flex flex-wrap gap-5 mt-4 text-sm text-muted">
+          <span className="inline-flex items-center gap-1.5">
+            <MapPin size={16} className="text-brand-400" />
+            {job.location || "Not specified"}
           </span>
-        ))}
-      </div>
+          <span className="inline-flex items-center gap-1.5">
+            <Banknote size={16} className="text-brand-400" />
+            {job.stipend
+              ? `Rs. ${job.stipend.toLocaleString()}`
+              : "Stipend not specified"}
+          </span>
+        </div>
+
+        <h2 className="text-lg font-semibold mt-6 mb-2">Required skills</h2>
+        <div className="flex flex-wrap gap-2">
+          {job.skills?.length ? (
+            job.skills.map((s) => (
+              <Badge key={s} tone="neutral">
+                {s}
+              </Badge>
+            ))
+          ) : (
+            <span className="text-muted text-sm">No specific skills listed</span>
+          )}
+        </div>
+      </Card>
 
       {/* Skill match සහ roadmap */}
       {gap && (
-        <div className="mt-8 bg-slate-800 rounded-xl p-5">
-          <h2 className="text-xl font-bold">
-            Your skill match: {gap.matchPercent}%
-          </h2>
+        <Card className="mt-5">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-semibold">Your skill match</h2>
+            <span className="text-2xl font-bold">{gap.matchPercent}%</span>
+          </div>
 
-          <div className="w-full bg-slate-700 rounded-full h-3 mt-3">
+          <div className="w-full bg-surface-2 rounded-full h-2.5 mt-3">
             <div
-              className="bg-green-500 h-3 rounded-full"
+              className={`${matchColor} h-2.5 rounded-full transition-all`}
               style={{ width: `${gap.matchPercent}%` }}
             />
           </div>
 
           {gap.matched.length > 0 && (
-            <p className="mt-3 text-green-300">
-              ✔ You have: {gap.matched.join(", ")}
+            <p className="mt-4 text-sm flex items-start gap-2 text-success">
+              <CheckCircle2 size={18} className="shrink-0" />
+              <span>You have: {gap.matched.join(", ")}</span>
             </p>
           )}
 
           {gap.missing.length > 0 && (
-            <div className="mt-3">
-              <p className="font-semibold">📚 Skills to learn (your roadmap):</p>
-              <ul className="list-disc ml-6 mt-1 space-y-1">
+            <div className="mt-4">
+              <p className="font-semibold flex items-center gap-2 mb-2">
+                <BookOpen size={18} className="text-brand-400" />
+                Skills to learn (your roadmap)
+              </p>
+              <ul className="space-y-1.5">
                 {gap.missing.map((m) => (
-                  <li key={m.skill}>
+                  <li key={m.skill} className="text-sm">
                     {m.resource ? (
                       <a
                         href={m.resource.url}
                         target="_blank"
                         rel="noreferrer"
-                        className="text-purple-300 underline"
+                        className="text-brand-400 hover:underline"
                       >
-                        {m.skill}
+                        {m.skill} →
                       </a>
                     ) : (
-                      m.skill
+                      <span className="text-muted">{m.skill}</span>
                     )}
                   </li>
                 ))}
               </ul>
             </div>
           )}
-        </div>
+        </Card>
       )}
 
-      <button
-        onClick={handleApply}
-        disabled={applied || applying}
-        className="mt-8 bg-purple-700 hover:bg-purple-800 disabled:opacity-50 px-6 py-3 rounded-full font-semibold"
-      >
-        {applied ? "Applied ✔" : applying ? "Applying..." : "Apply Now"}
-      </button>
-
-      {message && <p className="mt-3 text-yellow-300">{message}</p>}
+      {/* Apply සහ Save */}
+      <div className="flex flex-wrap gap-3 mt-6">
+        <Button size="lg" onClick={handleApply} disabled={applied || applying}>
+          {applied ? "Applied ✔" : applying ? "Applying..." : "Apply Now"}
+        </Button>
+        <Button size="lg" variant="secondary" onClick={toggleSave}>
+          <Heart
+            size={18}
+            className={saved ? "fill-brand-400 text-brand-400" : ""}
+          />
+          {saved ? "Saved" : "Save"}
+        </Button>
+      </div>
     </div>
   );
 }

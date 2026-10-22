@@ -1,13 +1,12 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
+import { Inbox, Clock, CheckCircle2, XCircle, FileText } from "lucide-react";
 import { apiFetch } from "../lib/api";
-
-const statusColor = {
-  pending: "bg-yellow-100 text-yellow-800",
-  shortlisted: "bg-green-100 text-green-800",
-  rejected: "bg-red-100 text-red-800",
-  accepted: "bg-blue-100 text-blue-800",
-};
+import Card from "../components/ui/Card";
+import Badge from "../components/ui/Badge";
+import Button from "../components/ui/Button";
+import EmptyState from "../components/EmptyState";
+import { statusTone } from "../components/ui/statusTone";
 
 function Dashboard() {
   const [applications, setApplications] = useState([]);
@@ -27,36 +26,65 @@ function Dashboard() {
     load();
   }, []);
 
-  if (loading) return <p className="p-8">Loading...</p>;
-  if (error) return <p className="p-8 text-red-400">{error}</p>;
+  if (loading) return <p className="p-8 text-muted">Loading...</p>;
+  if (error) return <p className="p-8 text-danger">{error}</p>;
+
+  // ගණන් කිරීම
+  const count = (status) => applications.filter((a) => a.status === status).length;
+
+  const stats = [
+    { label: "Total applied", value: applications.length, icon: FileText, color: "text-brand-400" },
+    { label: "Pending", value: count("pending"), icon: Clock, color: "text-warning" },
+    { label: "Shortlisted", value: count("shortlisted"), icon: CheckCircle2, color: "text-success" },
+    { label: "Rejected", value: count("rejected"), icon: XCircle, color: "text-danger" },
+  ];
 
   return (
-    <div className="max-w-3xl mx-auto p-6">
-      <h1 className="text-3xl font-bold mb-6">My Applications</h1>
+    <div className="max-w-4xl mx-auto px-4 py-8">
+      <h1 className="text-3xl font-bold">My Applications</h1>
+      <p className="text-muted mt-1 mb-6">Track every application in one place.</p>
 
-      {applications.length === 0 && (
-        <p>
-          You haven't applied yet.{" "}
-          <Link to="/jobs" className="text-purple-300 underline">Browse jobs</Link>
-        </p>
-      )}
-
-      <div className="space-y-3">
-        {applications.map((app) => (
-          <div key={app._id} className="bg-white text-gray-900 rounded-xl p-4 flex justify-between items-center">
-            <div>
-              <h3 className="font-bold">{app.job?.title}</h3>
-              <p className="text-sm text-gray-600">{app.job?.company}</p>
-              <p className="text-xs text-gray-500">
-                Applied on {new Date(app.createdAt).toLocaleDateString()}
-              </p>
-            </div>
-            <span className={`px-3 py-1 rounded-full text-sm ${statusColor[app.status]}`}>
-              {app.status}
-            </span>
-          </div>
+      {/* Stats */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-8">
+        {stats.map(({ label, value, icon: Icon, color }) => (
+          <Card key={label} className="!p-4">
+            <Icon size={20} className={color} />
+            <p className="text-2xl font-bold mt-2">{value}</p>
+            <p className="text-xs text-muted">{label}</p>
+          </Card>
         ))}
       </div>
+
+      {/* List */}
+      {applications.length === 0 ? (
+        <EmptyState
+          icon={Inbox}
+          title="No applications yet"
+          text="Find an internship or job and apply with one click."
+          action={
+            <Link to="/jobs">
+              <Button>Browse jobs</Button>
+            </Link>
+          }
+        />
+      ) : (
+        <div className="space-y-3">
+          {applications.map((app) => (
+            <Card key={app._id} className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <Link to={`/jobs/${app.job?._id}`} className="font-semibold hover:text-brand-400">
+                  {app.job?.title || "Job removed"}
+                </Link>
+                <p className="text-sm text-muted">{app.job?.company}</p>
+                <p className="text-xs text-muted mt-1">
+                  Applied on {new Date(app.createdAt).toLocaleDateString()}
+                </p>
+              </div>
+              <Badge tone={statusTone[app.status]}>{app.status}</Badge>
+            </Card>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

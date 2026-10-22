@@ -1,115 +1,97 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import toast from "react-hot-toast";
 import { supabase } from "../lib/supabase";
 import { apiFetch } from "../lib/api";
+import Card from "../components/ui/Card";
+import Button from "../components/ui/Button";
+import Input from "../components/ui/Input";
 
 function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [isRegister, setIsRegister] = useState(false);
-  const [message, setMessage] = useState("");
-  const navigate = useNavigate();
   const [role, setRole] = useState("student");
   const [companyName, setCompanyName] = useState("");
+  const [isRegister, setIsRegister] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const navigate = useNavigate();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setMessage("");
+    setBusy(true);
 
-    if (isRegister && role === "employer" && !companyName.trim()) {
-      return setMessage("Company name is required for employer accounts.");
+    const { error } = isRegister
+      ? await supabase.auth.signUp({ email, password })
+      : await supabase.auth.signInWithPassword({ email, password });
+
+    if (error) {
+      setBusy(false);
+      return toast.error(error.message);
     }
 
     try {
-      const authResult = isRegister
-        ? await supabase.auth.signUp({ email, password })
-        : await supabase.auth.signInWithPassword({ email, password });
-
-      if (authResult.error) return setMessage(authResult.error.message);
-
-      let session = authResult.data?.session;
-      if (isRegister && !session) {
-        const signInResult = await supabase.auth.signInWithPassword({ email, password });
-        if (signInResult.error) return setMessage(signInResult.error.message);
-        session = signInResult.data?.session;
-      }
-
-      if (!session) {
-        return setMessage("Please confirm your email before signing in.");
-      }
-
       if (isRegister) {
         await apiFetch("/api/profile", {
           method: "POST",
-          body: JSON.stringify({ role, companyName: companyName.trim() }),
+          body: JSON.stringify({ role, companyName }),
         });
       }
-
       const profile = await apiFetch("/api/profile/me");
-      navigate(profile.role === "employer" ? "/employer" : "/dashboard");
-    } catch (error) {
-      setMessage(error.message || "Unable to complete sign in.");
+      toast.success(isRegister ? "Account created!" : "Welcome back!");
+      navigate(profile.role === "employer" ? "/employer" : profile.role === "admin" ? "/admin" : "/jobs");
+    } catch {
+      navigate("/jobs");
+    } finally {
+      setBusy(false);
     }
   };
 
   return (
-    <form onSubmit={handleSubmit} className="max-w-sm mx-auto mt-16 space-y-4 p-6">
-      <h1 className="text-2xl font-bold">{isRegister ? "Create account" : "Sign in"}</h1>
+    <div className="max-w-md mx-auto px-4 py-16">
+      <Card className="p-8">
+        <h1 className="text-2xl font-bold">{isRegister ? "Create your account" : "Welcome back"}</h1>
+        <p className="text-muted text-sm mt-1 mb-6">
+          {isRegister ? "Join TalentBridge to find internships and jobs." : "Sign in to continue."}
+        </p>
 
-      <input
-        type="email"
-        required
-        placeholder="Email"
-        value={email}
-        onChange={(e) => setEmail(e.target.value)}
-        className="w-full p-3 rounded text-gray-900 bg-white"
-      />
-      <input
-        type="password"
-        required
-        minLength={6}
-        placeholder="Password (min 6 characters)"
-        value={password}
-        onChange={(e) => setPassword(e.target.value)}
-        className="w-full p-3 rounded text-gray-900 bg-white"
-      />
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <Input id="email" label="Email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          <Input id="password" label="Password (min 6 characters)" type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} />
 
-      {isRegister && (
-        <>
-          <select
-            value={role}
-            onChange={(e) => setRole(e.target.value)}
-            className="w-full p-3 rounded text-gray-900 bg-white"
-          >
-            <option value="student">I'm a Student / Job seeker</option>
-            <option value="employer">I'm an Employer</option>
-          </select>
-          {role === "employer" && (
-            <input
-              placeholder="Company name"
-              required
-              value={companyName}
-              onChange={(e) => setCompanyName(e.target.value)}
-              className="w-full p-3 rounded text-gray-900 bg-white"
-            />
+          {isRegister && (
+            <>
+              <div>
+                <label htmlFor="role" className="block text-sm font-medium text-muted mb-1.5">I am a</label>
+                <select
+                  id="role"
+                  value={role}
+                  onChange={(e) => setRole(e.target.value)}
+                  className="w-full px-4 py-2.5 rounded-lg bg-surface-2 border border-border text-text"
+                >
+                  <option value="student">Student / Job seeker</option>
+                  <option value="employer">Employer</option>
+                </select>
+              </div>
+              {role === "employer" && (
+                <Input id="company" label="Company name" value={companyName} onChange={(e) => setCompanyName(e.target.value)} />
+              )}
+            </>
           )}
-        </>
-      )}
 
-      <button className="w-full bg-purple-700 hover:bg-purple-800 py-3 rounded-full font-semibold">
-        {isRegister ? "Register" : "Sign in"}
-      </button>
+          <Button className="w-full" disabled={busy}>
+            {busy ? "Please wait..." : isRegister ? "Register" : "Sign in"}
+          </Button>
+        </form>
 
-      {message && <p className="text-sm text-yellow-300">{message}</p>}
-
-      <button
-        type="button"
-        onClick={() => setIsRegister(!isRegister)}
-        className="text-sm underline"
-      >
-        {isRegister ? "Have an account? Sign in" : "New here? Register"}
-      </button>
-    </form>
+        <button
+          type="button"
+          onClick={() => setIsRegister(!isRegister)}
+          className="mt-5 text-sm text-brand-400 hover:underline"
+        >
+          {isRegister ? "Have an account? Sign in" : "New here? Create an account"}
+        </button>
+      </Card>
+    </div>
   );
 }
 

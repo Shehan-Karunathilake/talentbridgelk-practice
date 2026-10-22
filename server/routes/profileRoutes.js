@@ -60,4 +60,35 @@ router.put("/me", requireAuth, async (req, res) => {
   }
 });
 
+// Saved jobs ලැයිස්තුව
+router.get("/saved", requireAuth, async (req, res) => {
+  try {
+    const profile = await Profile.findOne({ userId: req.user.id }).populate("savedJobs");
+    res.json(profile?.savedJobs || []);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+// Save / unsave (toggle)
+router.post("/saved/:jobId", requireAuth, async (req, res) => {
+  try {
+    let profile = await Profile.findOne({ userId: req.user.id });
+    if (!profile) {
+      profile = await Profile.create({ userId: req.user.id, email: req.user.email });
+    }
+
+    const id = req.params.jobId;
+    const exists = profile.savedJobs.some((j) => j.toString() === id);
+
+    if (exists) profile.savedJobs.pull(id);
+    else profile.savedJobs.push(id);
+
+    await profile.save();
+    res.json({ saved: !exists });
+  } catch (error) {
+    res.status(400).json({ message: error.message });
+  }
+});
+
 export default router;

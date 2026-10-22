@@ -1,20 +1,20 @@
 import { useEffect, useState } from "react";
+import toast from "react-hot-toast";
+import { Upload, FileText } from "lucide-react";
 import { apiFetch } from "../lib/api";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/useAuth";
+import Card from "../components/ui/Card";
+import Button from "../components/ui/Button";
+import Input from "../components/ui/Input";
 
 function Profile() {
   const { user } = useAuth();
 
-  const [form, setForm] = useState({
-    name: "",
-    degree: "",
-    university: "",
-    skills: "",
-  });
+  const [form, setForm] = useState({ name: "", degree: "", university: "", skills: "" });
   const [cvUrl, setCvUrl] = useState("");
   const [uploading, setUploading] = useState(false);
-  const [message, setMessage] = useState("");
+  const [saving, setSaving] = useState(false);
 
   // Profile දත්ත ගැනීම
   useEffect(() => {
@@ -29,32 +29,31 @@ function Profile() {
         });
         setCvUrl(p.cvUrl || "");
       } catch (err) {
-        setMessage(err.message);
+        toast.error(err.message);
       }
     };
     load();
   }, []);
 
-  const handleChange = (e) =>
-    setForm({ ...form, [e.target.name]: e.target.value });
+  const handleChange = (e) => setForm({ ...form, [e.target.name]: e.target.value });
 
   const parseSkills = () =>
-    form.skills
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
+    form.skills.split(",").map((s) => s.trim()).filter(Boolean);
 
   // Profile සුරැකීම
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
+      setSaving(true);
       await apiFetch("/api/profile/me", {
         method: "PUT",
         body: JSON.stringify({ ...form, skills: parseSkills() }),
       });
-      setMessage("Profile saved ✔");
+      toast.success("Profile saved!");
     } catch (err) {
-      setMessage(err.message);
+      toast.error(err.message);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -63,25 +62,19 @@ function Profile() {
     const file = e.target.files[0];
     if (!file) return;
 
-    if (file.type !== "application/pdf") {
-      return setMessage("Only PDF files are allowed");
-    }
-    if (file.size > 2 * 1024 * 1024) {
-      return setMessage("File must be under 2MB");
-    }
+    if (file.type !== "application/pdf") return toast.error("Only PDF files are allowed");
+    if (file.size > 2 * 1024 * 1024) return toast.error("File must be under 2MB");
 
+    const toastId = toast.loading("Uploading CV...");
     try {
       setUploading(true);
-      setMessage("");
 
       const path = `${user.id}/cv.pdf`;
-      const { error } = await supabase.storage
-        .from("cvs")
-        .upload(path, file, { upsert: true });
+      const { error } = await supabase.storage.from("cvs").upload(path, file, { upsert: true });
       if (error) throw error;
 
       const { data } = supabase.storage.from("cvs").getPublicUrl(path);
-      const url = `${data.publicUrl}?t=${Date.now()}`; // cache නොවීමට
+      const url = `${data.publicUrl}?t=${Date.now()}`;
 
       await apiFetch("/api/profile/me", {
         method: "PUT",
@@ -89,52 +82,57 @@ function Profile() {
       });
 
       setCvUrl(url);
-      setMessage("CV uploaded ✔");
+      toast.success("CV uploaded!", { id: toastId });
     } catch (err) {
-      setMessage(err.message);
+      toast.error(err.message, { id: toastId });
     } finally {
       setUploading(false);
     }
   };
 
-  const input = "w-full p-3 rounded text-gray-900 bg-white";
-
   return (
-    <form onSubmit={handleSubmit} className="max-w-lg mx-auto p-6 space-y-4">
+    <div className="max-w-xl mx-auto px-4 py-10">
       <h1 className="text-3xl font-bold">My Profile</h1>
+      <p className="text-muted mt-1 mb-6">Your skills help us match you with the right jobs.</p>
 
-      <input name="name" placeholder="Full name" value={form.name} onChange={handleChange} className={input} />
-      <input name="degree" placeholder="Degree (e.g. BSE)" value={form.degree} onChange={handleChange} className={input} />
-      <input name="university" placeholder="University" value={form.university} onChange={handleChange} className={input} />
-      <input name="skills" placeholder="Skills (comma separated) e.g. HTML, CSS" value={form.skills} onChange={handleChange} className={input} />
+      <form onSubmit={handleSubmit} className="space-y-5">
+        <Card className="space-y-4">
+          <Input id="name" name="name" label="Full name" value={form.name} onChange={handleChange} />
+          <Input id="degree" name="degree" label="Degree (e.g. BSE)" value={form.degree} onChange={handleChange} />
+          <Input id="university" name="university" label="University" value={form.university} onChange={handleChange} />
+          <Input
+            id="skills"
+            name="skills"
+            label="Skills (comma separated)"
+            placeholder="HTML, CSS, JavaScript"
+            value={form.skills}
+            onChange={handleChange}
+          />
+        </Card>
 
-      <div className="bg-slate-800 rounded-xl p-4">
-        <p className="font-semibold mb-2">CV (PDF, max 2MB)</p>
-        <input
-          type="file"
-          accept="application/pdf"
-          onChange={handleCvUpload}
-          disabled={uploading}
-        />
-        {uploading && <p className="text-sm mt-2">Uploading...</p>}
-        {cvUrl && (
-          <a
-            href={cvUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="block mt-2 text-purple-300 underline"
-          >
-            View my CV
-          </a>
-        )}
-      </div>
+        <Card>
+          <p className="font-semibold flex items-center gap-2 mb-1">
+            <FileText size={18} className="text-brand-400" /> CV
+          </p>
+          <p className="text-sm text-muted mb-3">PDF only, max 2MB. Required before applying.</p>
 
-      <button className="bg-purple-700 hover:bg-purple-800 px-6 py-3 rounded-full font-semibold">
-        Save
-      </button>
+          <label className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-surface-2 border border-border cursor-pointer hover:bg-border transition text-sm font-medium">
+            <Upload size={16} /> {uploading ? "Uploading..." : "Choose PDF"}
+            <input type="file" accept="application/pdf" onChange={handleCvUpload} disabled={uploading} className="hidden" />
+          </label>
 
-      {message && <p className="text-yellow-300">{message}</p>}
-    </form>
+          {cvUrl && (
+            <a href={cvUrl} target="_blank" rel="noreferrer" className="block mt-3 text-sm text-brand-400 hover:underline">
+              View my CV →
+            </a>
+          )}
+        </Card>
+
+        <Button size="lg" disabled={saving}>
+          {saving ? "Saving..." : "Save profile"}
+        </Button>
+      </form>
+    </div>
   );
 }
 
