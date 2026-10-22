@@ -11,6 +11,7 @@ const profileSchema = new mongoose.Schema(
     university: String,
     skills:     [String],
     cvUrl:      String,
+    savedJobs:  [{ type: mongoose.Schema.Types.ObjectId, ref: "Job" }],
   },
   { timestamps: true }
 );
