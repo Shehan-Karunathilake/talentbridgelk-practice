@@ -7,7 +7,9 @@ import Button from "./ui/Button";
 
 const linkClass = ({ isActive }) =>
   `px-3 py-2 rounded-lg text-sm font-medium transition ${
-    isActive ? "bg-brand-600/20 text-brand-400" : "text-muted hover:text-text hover:bg-surface-2"
+    isActive
+      ? "bg-brand-600/20 text-brand-400"
+      : "text-muted hover:text-text hover:bg-surface-2"
   }`;
 
 function Navbar() {
@@ -22,15 +24,22 @@ function Navbar() {
       <NavLink to="/about" className={linkClass} onClick={close}>About</NavLink>
       <NavLink to="/faq" className={linkClass} onClick={close}>FAQ</NavLink>
 
+      {/* Student ට පමණයි */}
       {user && role === "student" && (
         <>
           <NavLink to="/dashboard" className={linkClass} onClick={close}>My Applications</NavLink>
+          <NavLink to="/roadmap" className={linkClass} onClick={close}>Roadmap</NavLink>
+          <NavLink to="/saved" className={linkClass} onClick={close}>Saved</NavLink>
           <NavLink to="/profile" className={linkClass} onClick={close}>My Profile</NavLink>
         </>
       )}
+
+      {/* Employer / Admin ට පමණයි */}
       {user && (role === "employer" || role === "admin") && (
         <NavLink to="/employer" className={linkClass} onClick={close}>Employer</NavLink>
       )}
+
+      {/* Admin ට පමණයි */}
       {user && role === "admin" && (
         <NavLink to="/admin" className={linkClass} onClick={close}>Admin</NavLink>
       )}
@@ -53,7 +62,7 @@ function Navbar() {
         <div className="hidden md:flex items-center gap-3">
           {user ? (
             <>
-              <span className="text-sm text-muted max-w-[180px] truncate">{user.email}</span>
+              <span className="text-sm text-muted max-w-[160px] truncate">{user.email}</span>
               <Button variant="secondary" size="sm" onClick={() => supabase.auth.signOut()}>
                 <LogOut size={16} /> Sign out
               </Button>
@@ -81,7 +90,14 @@ function Navbar() {
           {links}
           <div className="pt-3 mt-2 border-t border-border">
             {user ? (
-              <Button variant="secondary" className="w-full" onClick={() => { supabase.auth.signOut(); close(); }}>
+              <Button
+                variant="secondary"
+                className="w-full"
+                onClick={() => {
+                  supabase.auth.signOut();
+                  close();
+                }}
+              >
                 <LogOut size={16} /> Sign out
               </Button>
             ) : (
