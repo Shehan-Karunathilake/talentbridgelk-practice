@@ -1,7 +1,14 @@
 import { useState, useEffect } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
-import { ArrowLeft, MapPin, Banknote, CheckCircle2, BookOpen } from "lucide-react";
+import {
+  ArrowLeft,
+  MapPin,
+  Banknote,
+  CheckCircle2,
+  BookOpen,
+  Heart,
+} from "lucide-react";
 import { useAuth } from "../context/useAuth";
 import { apiFetch, API } from "../lib/api";
 import Card from "../components/ui/Card";
@@ -18,6 +25,7 @@ function JobDetails() {
   const [applied, setApplied] = useState(false);
   const [applying, setApplying] = useState(false);
   const [gap, setGap] = useState(null);
+  const [saved, setSaved] = useState(false);
 
   // Job විස්තර ගැනීම
   useEffect(() => {
@@ -64,15 +72,39 @@ function JobDetails() {
     }
   };
 
+  // Save / unsave
+  const toggleSave = async () => {
+    if (!user) {
+      toast("Please sign in to save jobs");
+      navigate("/login");
+      return;
+    }
+    try {
+      const res = await apiFetch(`/api/profile/saved/${id}`, { method: "POST" });
+      setSaved(res.saved);
+      toast.success(res.saved ? "Job saved" : "Removed from saved");
+    } catch (err) {
+      toast.error(err.message);
+    }
+  };
+
   if (error) return <p className="p-8 text-danger">{error}</p>;
   if (!job) return <p className="p-8 text-muted">Loading...</p>;
 
-  const matchColor =
-    !gap ? "" : gap.matchPercent >= 70 ? "bg-success" : gap.matchPercent >= 40 ? "bg-warning" : "bg-danger";
+  const matchColor = !gap
+    ? ""
+    : gap.matchPercent >= 70
+    ? "bg-success"
+    : gap.matchPercent >= 40
+    ? "bg-warning"
+    : "bg-danger";
 
   return (
     <div className="max-w-3xl mx-auto px-4 py-8">
-      <Link to="/jobs" className="inline-flex items-center gap-1 text-sm text-brand-400 hover:underline">
+      <Link
+        to="/jobs"
+        className="inline-flex items-center gap-1 text-sm text-brand-400 hover:underline"
+      >
         <ArrowLeft size={16} /> Back to jobs
       </Link>
 
@@ -87,18 +119,25 @@ function JobDetails() {
 
         <div className="flex flex-wrap gap-5 mt-4 text-sm text-muted">
           <span className="inline-flex items-center gap-1.5">
-            <MapPin size={16} className="text-brand-400" /> {job.location || "Not specified"}
+            <MapPin size={16} className="text-brand-400" />
+            {job.location || "Not specified"}
           </span>
           <span className="inline-flex items-center gap-1.5">
             <Banknote size={16} className="text-brand-400" />
-            {job.stipend ? `Rs. ${job.stipend.toLocaleString()}` : "Stipend not specified"}
+            {job.stipend
+              ? `Rs. ${job.stipend.toLocaleString()}`
+              : "Stipend not specified"}
           </span>
         </div>
 
         <h2 className="text-lg font-semibold mt-6 mb-2">Required skills</h2>
         <div className="flex flex-wrap gap-2">
           {job.skills?.length ? (
-            job.skills.map((s) => <Badge key={s} tone="neutral">{s}</Badge>)
+            job.skills.map((s) => (
+              <Badge key={s} tone="neutral">
+                {s}
+              </Badge>
+            ))
           ) : (
             <span className="text-muted text-sm">No specific skills listed</span>
           )}
@@ -114,7 +153,10 @@ function JobDetails() {
           </div>
 
           <div className="w-full bg-surface-2 rounded-full h-2.5 mt-3">
-            <div className={`${matchColor} h-2.5 rounded-full transition-all`} style={{ width: `${gap.matchPercent}%` }} />
+            <div
+              className={`${matchColor} h-2.5 rounded-full transition-all`}
+              style={{ width: `${gap.matchPercent}%` }}
+            />
           </div>
 
           {gap.matched.length > 0 && (
@@ -127,13 +169,19 @@ function JobDetails() {
           {gap.missing.length > 0 && (
             <div className="mt-4">
               <p className="font-semibold flex items-center gap-2 mb-2">
-                <BookOpen size={18} className="text-brand-400" /> Skills to learn (your roadmap)
+                <BookOpen size={18} className="text-brand-400" />
+                Skills to learn (your roadmap)
               </p>
               <ul className="space-y-1.5">
                 {gap.missing.map((m) => (
                   <li key={m.skill} className="text-sm">
                     {m.resource ? (
-                      <a href={m.resource.url} target="_blank" rel="noreferrer" className="text-brand-400 hover:underline">
+                      <a
+                        href={m.resource.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-brand-400 hover:underline"
+                      >
                         {m.skill} →
                       </a>
                     ) : (
@@ -147,9 +195,19 @@ function JobDetails() {
         </Card>
       )}
 
-      <Button size="lg" className="mt-6 w-full sm:w-auto" onClick={handleApply} disabled={applied || applying}>
-        {applied ? "Applied ✔" : applying ? "Applying..." : "Apply Now"}
-      </Button>
+      {/* Apply සහ Save */}
+      <div className="flex flex-wrap gap-3 mt-6">
+        <Button size="lg" onClick={handleApply} disabled={applied || applying}>
+          {applied ? "Applied ✔" : applying ? "Applying..." : "Apply Now"}
+        </Button>
+        <Button size="lg" variant="secondary" onClick={toggleSave}>
+          <Heart
+            size={18}
+            className={saved ? "fill-brand-400 text-brand-400" : ""}
+          />
+          {saved ? "Saved" : "Save"}
+        </Button>
+      </div>
     </div>
   );
 }
