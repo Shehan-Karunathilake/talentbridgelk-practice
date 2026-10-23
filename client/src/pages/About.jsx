@@ -1,4 +1,5 @@
 import { Target, Eye, Users } from "lucide-react";
+import { useTitle } from "../lib/useTitle";
 import Card from "../components/ui/Card";
 
 const team = [
@@ -10,6 +11,8 @@ const team = [
 ];
 
 function About() {
+  useTitle("About");
+
   return (
     <div className="max-w-4xl mx-auto px-4 py-12 space-y-10">
       <div className="text-center">
