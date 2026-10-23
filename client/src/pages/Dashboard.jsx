@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { Inbox, Clock, CheckCircle2, XCircle, FileText } from "lucide-react";
 import { apiFetch } from "../lib/api";
+import { useTitle } from "../lib/useTitle";
 import Card from "../components/ui/Card";
 import Badge from "../components/ui/Badge";
 import Button from "../components/ui/Button";
@@ -9,6 +10,7 @@ import EmptyState from "../components/EmptyState";
 import { statusTone } from "../components/ui/statusTone";
 
 function Dashboard() {
+  useTitle("My Applications");
   const [applications, setApplications] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -29,7 +31,6 @@ function Dashboard() {
   if (loading) return <p className="p-8 text-muted">Loading...</p>;
   if (error) return <p className="p-8 text-danger">{error}</p>;
 
-  // ගණන් කිරීම
   const count = (status) => applications.filter((a) => a.status === status).length;
 
   const stats = [
@@ -44,7 +45,6 @@ function Dashboard() {
       <h1 className="text-3xl font-bold">My Applications</h1>
       <p className="text-muted mt-1 mb-6">Track every application in one place.</p>
 
-      {/* Stats */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-8">
         {stats.map(({ label, value, icon: Icon, color }) => (
           <Card key={label} className="!p-4">
@@ -55,7 +55,6 @@ function Dashboard() {
         ))}
       </div>
 
-      {/* List */}
       {applications.length === 0 ? (
         <EmptyState
           icon={Inbox}

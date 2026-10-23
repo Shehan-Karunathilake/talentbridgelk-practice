@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { Briefcase, Users, Trash2, FileText, Clock, CheckCircle2, XCircle, Inbox } from "lucide-react";
 import { apiFetch } from "../lib/api";
+import { useTitle } from "../lib/useTitle";
 import Card from "../components/ui/Card";
 import Badge from "../components/ui/Badge";
 import Button from "../components/ui/Button";
@@ -15,6 +16,7 @@ const emptyForm = { title: "", company: "", location: "", type: "internship", st
 const selectClass = "w-full px-4 py-2.5 rounded-lg bg-surface-2 border border-border text-text";
 
 function EmployerDashboard() {
+  useTitle("Employer Dashboard");
   const [tab, setTab] = useState("jobs");
   const [jobs, setJobs] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -126,7 +128,6 @@ function EmployerDashboard() {
 
       <Tabs tabs={tabs} active={tab} onChange={setTab} />
 
-      {/* My jobs */}
       {tab === "jobs" && (
         <div className="space-y-3">
           {jobs.length === 0 ? (
@@ -161,7 +162,6 @@ function EmployerDashboard() {
         </div>
       )}
 
-      {/* Post job */}
       {tab === "post" && (
         <Card>
           <form onSubmit={handleSubmit} className="space-y-4">
@@ -185,7 +185,6 @@ function EmployerDashboard() {
         </Card>
       )}
 
-      {/* Applicants */}
       {tab === "applicants" &&
         (!selectedJob ? (
           <EmptyState icon={Inbox} title="Select a job" text="Choose a job from 'My jobs' to see its applicants." />

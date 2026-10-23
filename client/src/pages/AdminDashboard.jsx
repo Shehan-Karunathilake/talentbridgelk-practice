@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { Users, Briefcase, FileText, Trash2, Search } from "lucide-react";
 import { apiFetch } from "../lib/api";
+import { useTitle } from "../lib/useTitle";
 import Card from "../components/ui/Card";
 import Badge from "../components/ui/Badge";
 import Button from "../components/ui/Button";
@@ -11,6 +12,7 @@ import StatCard from "../components/ui/StatCard";
 const roleTone = { student: "info", employer: "brand", admin: "warning" };
 
 function AdminDashboard() {
+  useTitle("Admin Dashboard");
   const [tab, setTab] = useState("jobs");
   const [stats, setStats] = useState(null);
   const [jobs, setJobs] = useState([]);
