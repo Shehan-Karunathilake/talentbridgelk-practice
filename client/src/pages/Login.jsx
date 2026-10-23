@@ -3,11 +3,13 @@ import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import { supabase } from "../lib/supabase";
 import { apiFetch } from "../lib/api";
+import { useTitle } from "../lib/useTitle";
 import Card from "../components/ui/Card";
 import Button from "../components/ui/Button";
 import Input from "../components/ui/Input";
 
 function Login() {
+  useTitle("Sign in");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState("student");
@@ -56,7 +58,15 @@ function Login() {
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <Input id="email" label="Email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-          <Input id="password" label="Password (min 6 characters)" type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} />
+          <Input
+            id="password"
+            label="Password (min 6 characters)"
+            type="password"
+            required
+            minLength={6}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
 
           {isRegister && (
             <>
@@ -83,11 +93,7 @@ function Login() {
           </Button>
         </form>
 
-        <button
-          type="button"
-          onClick={() => setIsRegister(!isRegister)}
-          className="mt-5 text-sm text-brand-400 hover:underline"
-        >
+        <button type="button" onClick={() => setIsRegister(!isRegister)} className="mt-5 text-sm text-brand-400 hover:underline">
           {isRegister ? "Have an account? Sign in" : "New here? Create an account"}
         </button>
       </Card>
