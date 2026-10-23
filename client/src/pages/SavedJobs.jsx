@@ -2,15 +2,19 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Heart } from "lucide-react";
 import { apiFetch } from "../lib/api";
+import { useTitle } from "../lib/useTitle";
 import JobCard from "../components/JobCard";
 import EmptyState from "../components/EmptyState";
 import Button from "../components/ui/Button";
 
 function SavedJobs() {
+  useTitle("Saved Jobs");
   const [jobs, setJobs] = useState(null);
 
   useEffect(() => {
-    apiFetch("/api/profile/saved").then(setJobs).catch(() => setJobs([]));
+    apiFetch("/api/profile/saved")
+      .then(setJobs)
+      .catch(() => setJobs([]));
   }, []);
 
   if (!jobs) return <p className="p-8 text-muted">Loading...</p>;
@@ -29,7 +33,9 @@ function SavedJobs() {
         />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {jobs.map((job) => <JobCard key={job._id} job={job} />)}
+          {jobs.map((job) => (
+            <JobCard key={job._id} job={job} />
+          ))}
         </div>
       )}
     </div>

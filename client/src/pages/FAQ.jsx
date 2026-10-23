@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
+import { useTitle } from "../lib/useTitle";
 
 const faqs = [
   { q: "What is TalentBridge LK?", a: "A platform for Sri Lankan students and graduates to find internships and entry-level jobs, with a career roadmap for missing skills." },
@@ -10,6 +11,7 @@ const faqs = [
 ];
 
 function FAQ() {
+  useTitle("FAQ");
   const [open, setOpen] = useState(0);
 
   return (
@@ -22,6 +24,7 @@ function FAQ() {
           <div key={f.q} className="bg-surface border border-border rounded-xl">
             <button
               onClick={() => setOpen(open === i ? null : i)}
+              aria-expanded={open === i}
               className="w-full flex items-center justify-between gap-3 text-left px-5 py-4 font-medium"
             >
               {f.q}

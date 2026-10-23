@@ -2,12 +2,14 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Map, CheckCircle2, ExternalLink, Target } from "lucide-react";
 import { apiFetch } from "../lib/api";
+import { useTitle } from "../lib/useTitle";
 import Card from "../components/ui/Card";
 import Badge from "../components/ui/Badge";
 import Button from "../components/ui/Button";
 import EmptyState from "../components/EmptyState";
 
 function Roadmap() {
+  useTitle("Career Roadmap");
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
 
@@ -31,23 +33,24 @@ function Roadmap() {
         Skills to learn next, ordered by how many of the {totalJobs} open jobs need them.
       </p>
 
-      {/* ඔබ දැනටමත් දන්න දේ */}
       <Card className="mb-8">
         <p className="font-semibold flex items-center gap-2 mb-3">
           <CheckCircle2 size={18} className="text-success" /> Skills you have
         </p>
         {mySkills.length ? (
           <div className="flex flex-wrap gap-2">
-            {mySkills.map((s) => <Badge key={s} tone="success">{s}</Badge>)}
+            {mySkills.map((s) => (
+              <Badge key={s} tone="success">{s}</Badge>
+            ))}
           </div>
         ) : (
           <p className="text-sm text-muted">
-            No skills added yet. <Link to="/profile" className="text-brand-400 underline">Add skills in your profile</Link>
+            No skills added yet.{" "}
+            <Link to="/profile" className="text-brand-400 underline">Add skills in your profile</Link>
           </p>
         )}
       </Card>
 
-      {/* Timeline */}
       {missing.length === 0 ? (
         <EmptyState
           icon={Target}

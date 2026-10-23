@@ -4,11 +4,13 @@ import { Upload, FileText } from "lucide-react";
 import { apiFetch } from "../lib/api";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/useAuth";
+import { useTitle } from "../lib/useTitle";
 import Card from "../components/ui/Card";
 import Button from "../components/ui/Button";
 import Input from "../components/ui/Input";
 
 function Profile() {
+  useTitle("My Profile");
   const { user } = useAuth();
 
   const [form, setForm] = useState({ name: "", degree: "", university: "", skills: "" });
@@ -16,7 +18,6 @@ function Profile() {
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  // Profile දත්ත ගැනීම
   useEffect(() => {
     const load = async () => {
       try {
@@ -37,10 +38,8 @@ function Profile() {
 
   const handleChange = (e) => setForm({ ...form, [e.target.name]: e.target.value });
 
-  const parseSkills = () =>
-    form.skills.split(",").map((s) => s.trim()).filter(Boolean);
+  const parseSkills = () => form.skills.split(",").map((s) => s.trim()).filter(Boolean);
 
-  // Profile සුරැකීම
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
@@ -57,7 +56,6 @@ function Profile() {
     }
   };
 
-  // CV upload
   const handleCvUpload = async (e) => {
     const file = e.target.files[0];
     if (!file) return;

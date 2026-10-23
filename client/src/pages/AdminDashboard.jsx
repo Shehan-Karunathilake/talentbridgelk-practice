@@ -1,11 +1,23 @@
 import { useEffect, useState } from "react";
+import toast from "react-hot-toast";
+import { Users, Briefcase, FileText, Trash2, Search } from "lucide-react";
 import { apiFetch } from "../lib/api";
+import { useTitle } from "../lib/useTitle";
+import Card from "../components/ui/Card";
+import Badge from "../components/ui/Badge";
+import Button from "../components/ui/Button";
+import Tabs from "../components/ui/Tabs";
+import StatCard from "../components/ui/StatCard";
+
+const roleTone = { student: "info", employer: "brand", admin: "warning" };
 
 function AdminDashboard() {
+  useTitle("Admin Dashboard");
+  const [tab, setTab] = useState("jobs");
   const [stats, setStats] = useState(null);
   const [jobs, setJobs] = useState([]);
   const [users, setUsers] = useState([]);
-  const [error, setError] = useState("");
+  const [query, setQuery] = useState("");
   const [refresh, setRefresh] = useState(0);
 
   useEffect(() => {
@@ -20,7 +32,7 @@ function AdminDashboard() {
         setJobs(j);
         setUsers(u);
       } catch (err) {
-        setError(err.message);
+        toast.error(err.message);
       }
     };
     load();
@@ -30,56 +42,79 @@ function AdminDashboard() {
     if (!window.confirm("Delete this job?")) return;
     try {
       await apiFetch(`/api/admin/jobs/${id}`, { method: "DELETE" });
+      toast.success("Job deleted");
       setRefresh((n) => n + 1);
     } catch (err) {
-      setError(err.message);
+      toast.error(err.message);
     }
   };
 
+  const q = query.toLowerCase();
+  const shownJobs = jobs.filter((j) => `${j.title} ${j.company}`.toLowerCase().includes(q));
+  const shownUsers = users.filter((u) => (u.email || "").toLowerCase().includes(q));
+
+  const tabs = [
+    { id: "jobs", label: "Jobs", count: jobs.length },
+    { id: "users", label: "Users", count: users.length },
+  ];
+
   return (
-    <div className="max-w-5xl mx-auto p-6 space-y-8">
-      <h1 className="text-3xl font-bold">Admin Dashboard</h1>
-      {error && <p className="text-red-300">{error}</p>}
+    <div className="max-w-5xl mx-auto px-4 py-8 space-y-6">
+      <div>
+        <h1 className="text-3xl font-bold">Admin Dashboard</h1>
+        <p className="text-muted">Monitor and moderate the platform.</p>
+      </div>
 
       {stats && (
-        <div className="grid grid-cols-3 gap-4">
-          {Object.entries(stats).map(([k, v]) => (
-            <div key={k} className="bg-slate-800 rounded-xl p-4 text-center">
-              <p className="text-3xl font-bold">{v}</p>
-              <p className="capitalize text-slate-300">{k}</p>
-            </div>
+        <div className="grid grid-cols-3 gap-3">
+          <StatCard icon={Users} label="Users" value={stats.users} />
+          <StatCard icon={Briefcase} label="Jobs" value={stats.jobs} color="text-success" />
+          <StatCard icon={FileText} label="Applications" value={stats.applications} color="text-warning" />
+        </div>
+      )}
+
+      <Tabs tabs={tabs} active={tab} onChange={setTab} />
+
+      <div className="relative">
+        <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+        <input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={tab === "jobs" ? "Search jobs or companies" : "Search users by email"}
+          aria-label="Search"
+          className="w-full pl-10 pr-4 py-2.5 rounded-lg bg-surface-2 border border-border text-text placeholder:text-muted/70 focus:border-brand-500 focus:outline-none"
+        />
+      </div>
+
+      {tab === "jobs" && (
+        <div className="space-y-3">
+          {shownJobs.length === 0 && <Card className="text-center text-muted">No jobs found.</Card>}
+          {shownJobs.map((job) => (
+            <Card key={job._id} className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="font-semibold">{job.title}</p>
+                <p className="text-sm text-muted">{job.company}</p>
+                <div className="mt-2"><Badge tone="brand">{job.type}</Badge></div>
+              </div>
+              <Button size="sm" variant="danger" onClick={() => deleteJob(job._id)}>
+                <Trash2 size={16} /> Delete
+              </Button>
+            </Card>
           ))}
         </div>
       )}
 
-      <div>
-        <h2 className="text-2xl font-bold mb-3">All jobs</h2>
-        <div className="space-y-2">
-          {jobs.map((job) => (
-            <div key={job._id} className="bg-white text-gray-900 rounded-xl p-3 flex justify-between items-center">
-              <div>
-                <p className="font-semibold">{job.title}</p>
-                <p className="text-sm text-gray-600">{job.company} • {job.type}</p>
-              </div>
-              <button onClick={() => deleteJob(job._id)} className="bg-red-600 text-white px-3 py-1 rounded-full text-sm">
-                Delete
-              </button>
-            </div>
+      {tab === "users" && (
+        <div className="space-y-3">
+          {shownUsers.length === 0 && <Card className="text-center text-muted">No users found.</Card>}
+          {shownUsers.map((u) => (
+            <Card key={u._id} className="flex items-center justify-between gap-3 !p-4">
+              <span className="truncate">{u.email}</span>
+              <Badge tone={roleTone[u.role]}>{u.role}</Badge>
+            </Card>
           ))}
         </div>
-      </div>
-
-      <div>
-        <h2 className="text-2xl font-bold mb-3">Users</h2>
-        <div className="space-y-2">
-          {users.map((u) => (
-            <div key={u._id} className="bg-slate-800 rounded-xl p-3 flex justify-between">
-              <span>{u.email}</span>
-              <span className="text-purple-300">{u.role}</span>
-            </div>
-          ))}
-        </div>
-      </div>
+      )}
     </div>
   );
 }
