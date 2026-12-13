@@ -38,22 +38,46 @@ router.post("/", requireAuth, async (req, res) => {
 // මගේ profile යාවත්කාලීන (role වෙනස් කළ නොහැක)
 router.put("/me", requireAuth, async (req, res) => {
   try {
-    const { name, degree, university, skills, cvUrl } = req.body;
+    const body = req.body;
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return res.status(400).json({ message: "Invalid profile data" });
+    }
 
-    const update = {
-      name,
-      degree,
-      university,
-      skills: Array.isArray(skills) ? skills : [],
-      email: req.user.email,
-    };
-    if (cvUrl) update.cvUrl = cvUrl; // CV upload කළ විට පමණක්
+    const update = {};
+    for (const field of ["name", "degree", "university"]) {
+      if (!Object.hasOwn(body, field)) continue;
+      if (typeof body[field] !== "string" || !body[field].trim()) {
+        return res.status(400).json({ message: `${field} must not be empty` });
+      }
+      update[field] = body[field].trim();
+    }
+    if (Object.hasOwn(body, "skills")) {
+      if (!Array.isArray(body.skills) || body.skills.some((s) => typeof s !== "string")) {
+        return res.status(400).json({ message: "Skills must be an array of strings" });
+      }
+      update.skills = [...new Set(body.skills.map((s) => s.trim()).filter(Boolean))];
+    }
+    if (Object.hasOwn(body, "cvUrl")) {
+      if (typeof body.cvUrl !== "string" || !body.cvUrl.trim()) {
+        return res.status(400).json({ message: "Invalid CV URL" });
+      }
+      // Existing public CV flow retained until the private-storage migration.
+      update.cvUrl = body.cvUrl.trim();
+    }
+    if (!Object.keys(update).length) {
+      return res.status(400).json({ message: "No editable profile fields supplied" });
+    }
+    update.email = req.user.email;
 
+    // Only update an existing student profile; never create a role on edit.
     const profile = await Profile.findOneAndUpdate(
-      { userId: req.user.id },
-      { $set: update, $setOnInsert: { role: "student" } },
-      { new: true, upsert: true, runValidators: true }
+      { userId: req.user.id, role: "student" },
+      { $set: update },
+      { new: true, runValidators: true }
     );
+    if (!profile) {
+      return res.status(404).json({ message: "Student profile not found" });
+    }
     res.json(profile);
   } catch (error) {
     res.status(400).json({ message: error.message });
