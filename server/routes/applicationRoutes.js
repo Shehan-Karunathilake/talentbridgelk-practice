@@ -2,19 +2,49 @@ import { Router } from "express";
 import Application from "../models/Application.js";
 import Job from "../models/Job.js";
 import Profile from "../models/Profile.js";
-import { requireAuth } from "../middleware/auth.js";
+import { requireAuth, requireRole } from "../middleware/auth.js";
 import { sendEmail } from "../utils/email.js";
 
 const router = Router();
 
-// Apply කිරීම
-router.post("/", requireAuth, async (req, res) => {
+// Notifications are best-effort: a delivery/lookup failure must not undo an application.
+async function notifyApplication(user, job) {
   try {
-    const { jobId } = req.body;
+    await sendEmail(
+      user.email,
+      `Application received: ${job.title}`,
+      `Hi,\n\nYour application for "${job.title}" at ${job.company} has been received.\nYou can track its status in your TalentBridge dashboard.\n\nGood luck!\nTalentBridge LK`
+    );
+  } catch {
+    console.warn("Student application notification failed");
+  }
+  try {
+    const employer = await Profile.findOne({ userId: job.postedBy });
+    if (employer?.email) {
+      await sendEmail(
+        employer.email,
+        `New applicant: ${job.title}`,
+        `A new student (${user.email}) applied for "${job.title}".\nOpen your Employer Dashboard to review.\n\nTalentBridge LK`
+      );
+    }
+  } catch {
+    console.warn("Employer application notification failed");
+  }
+}
 
-    // CV තිබේදැයි පරීක්ෂාව (Activity Diagram: Validate Profile)
-    const profile = await Profile.findOne({ userId: req.user.id });
-    if (!profile?.cvUrl) {
+// Only authenticated users with a verified Student profile may apply.
+router.post("/", requireAuth, requireRole("student"), async (req, res) => {
+  try {
+    const { jobId } = req.body || {};
+    if (typeof jobId !== "string" || !/^[a-fA-F0-9]{24}$/.test(jobId)) {
+      return res.status(400).json({ message: "Invalid job ID" });
+    }
+
+    const profile = await Profile.findOne({ userId: req.user.id, role: "student" });
+    if (!profile) {
+      return res.status(403).json({ message: "Student profile required" });
+    }
+    if (typeof profile.cvUrl !== "string" || !profile.cvUrl.trim()) {
       return res.status(400).json({
         message: "Please upload your CV in My Profile before applying",
       });
@@ -25,6 +55,8 @@ router.post("/", requireAuth, async (req, res) => {
       return res.status(404).json({ message: "This job is not available" });
     }
 
+    // Identity and CV are derived from the authenticated account, not request fields.
+    // The existing unique (job, studentId) index protects against duplicate writes.
     const application = await Application.create({
       job: jobId,
       studentId: req.user.id,
@@ -32,41 +64,25 @@ router.post("/", requireAuth, async (req, res) => {
       resumeLink: profile.cvUrl,
     });
 
-    // Student ට confirmation email
-    sendEmail(
-      req.user.email,
-      `Application received: ${job.title}`,
-      `Hi,\n\nYour application for "${job.title}" at ${job.company} has been received.\nYou can track its status in your TalentBridge dashboard.\n\nGood luck!\nTalentBridge LK`
-    );
-
-    // Employer ට දැනුම්දීම
-    const employer = await Profile.findOne({ userId: job.postedBy });
-    if (employer?.email) {
-      sendEmail(
-        employer.email,
-        `New applicant: ${job.title}`,
-        `A new student (${req.user.email}) applied for "${job.title}".\nOpen your Employer Dashboard to review.\n\nTalentBridge LK`
-      );
-    }
-
     res.status(201).json(application);
+    void notifyApplication(req.user, job);
   } catch (error) {
     if (error.code === 11000) {
       return res.status(409).json({ message: "You already applied for this job" });
     }
-    res.status(400).json({ message: error.message });
+    return res.status(500).json({ message: "Could not submit application. Try again." });
   }
 });
 
-// මගේ applications
-router.get("/me", requireAuth, async (req, res) => {
+// Students can retrieve only their own applications.
+router.get("/me", requireAuth, requireRole("student"), async (req, res) => {
   try {
     const applications = await Application.find({ studentId: req.user.id })
       .populate("job")
       .sort({ createdAt: -1 });
     res.json(applications);
-  } catch (error) {
-    res.status(500).json({ message: error.message });
+  } catch {
+    res.status(500).json({ message: "Could not load applications. Try again." });
   }
 });
 
