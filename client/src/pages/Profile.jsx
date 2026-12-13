@@ -12,41 +12,68 @@ import Input from "../components/ui/Input";
 function Profile() {
   useTitle("My Profile");
   const { user } = useAuth();
+  return user ? <ProfileForm key={user.id} user={user} /> : null;
+}
+
+function ProfileForm({ user }) {
 
   const [form, setForm] = useState({ name: "", degree: "", university: "", skills: "" });
   const [cvUrl, setCvUrl] = useState("");
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [loadState, setLoadState] = useState("loading");
+  const [loadError, setLoadError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const busy = saving || uploading || loadState !== "ready";
 
   useEffect(() => {
+    const controller = new AbortController();
     const load = async () => {
       try {
-        const p = await apiFetch("/api/profile/me");
+        const p = await apiFetch("/api/profile/me", { signal: controller.signal });
+        if (controller.signal.aborted) return;
+        if (!p?._id || p.userId !== user.id || p.role !== "student") {
+          throw new Error("Student profile not available. Please contact support if this continues.");
+        }
         setForm({
           name: p.name || "",
           degree: p.degree || "",
           university: p.university || "",
-          skills: (p.skills || []).join(", "),
+          skills: (Array.isArray(p.skills) ? p.skills : []).join(", "),
         });
         setCvUrl(p.cvUrl || "");
+        setLoadState("ready");
       } catch (err) {
-        toast.error(err.message);
+        if (controller.signal.aborted) return;
+        setLoadError(err.message || "Could not load profile");
+        setLoadState("error");
       }
     };
     load();
-  }, []);
+    return () => controller.abort();
+  }, [user.id, attempt]);
 
-  const handleChange = (e) => setForm({ ...form, [e.target.name]: e.target.value });
+  const retry = () => {
+    setLoadState("loading");
+    setLoadError("");
+    setAttempt((n) => n + 1);
+  };
+
+  const handleChange = (e) => setForm((previous) => ({ ...previous, [e.target.name]: e.target.value }));
 
   const parseSkills = () => form.skills.split(",").map((s) => s.trim()).filter(Boolean);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (busy) return;
+    if (![form.name, form.degree, form.university].every((value) => value.trim())) {
+      return toast.error("Please enter your name, degree and university");
+    }
     try {
       setSaving(true);
       await apiFetch("/api/profile/me", {
         method: "PUT",
-        body: JSON.stringify({ ...form, skills: parseSkills() }),
+        body: JSON.stringify({ name: form.name.trim(), degree: form.degree.trim(), university: form.university.trim(), skills: parseSkills() }),
       });
       toast.success("Profile saved!");
     } catch (err) {
@@ -58,6 +85,8 @@ function Profile() {
 
   const handleCvUpload = async (e) => {
     const file = e.target.files[0];
+    e.target.value = "";
+    if (busy) return;
     if (!file) return;
 
     if (file.type !== "application/pdf") return toast.error("Only PDF files are allowed");
@@ -76,7 +105,7 @@ function Profile() {
 
       await apiFetch("/api/profile/me", {
         method: "PUT",
-        body: JSON.stringify({ ...form, skills: parseSkills(), cvUrl: url }),
+        body: JSON.stringify({ cvUrl: url }),
       });
 
       setCvUrl(url);
@@ -93,11 +122,19 @@ function Profile() {
       <h1 className="text-3xl font-bold">My Profile</h1>
       <p className="text-muted mt-1 mb-6">Your skills help us match you with the right jobs.</p>
 
+      {loadState === "loading" && <Card><p role="status">Loading your profile...</p></Card>}
+      {loadState === "error" && (
+        <Card className="space-y-3">
+          <p role="alert" className="text-danger">{loadError}</p>
+          <Button type="button" onClick={retry}>Try again</Button>
+        </Card>
+      )}
+      {loadState === "ready" && (
       <form onSubmit={handleSubmit} className="space-y-5">
         <Card className="space-y-4">
-          <Input id="name" name="name" label="Full name" value={form.name} onChange={handleChange} />
-          <Input id="degree" name="degree" label="Degree (e.g. BSE)" value={form.degree} onChange={handleChange} />
-          <Input id="university" name="university" label="University" value={form.university} onChange={handleChange} />
+          <Input id="name" name="name" label="Full name" value={form.name} onChange={handleChange} disabled={busy} required />
+          <Input id="degree" name="degree" label="Degree (e.g. BSE)" value={form.degree} onChange={handleChange} disabled={busy} required />
+          <Input id="university" name="university" label="University" value={form.university} onChange={handleChange} disabled={busy} required />
           <Input
             id="skills"
             name="skills"
@@ -105,6 +142,7 @@ function Profile() {
             placeholder="HTML, CSS, JavaScript"
             value={form.skills}
             onChange={handleChange}
+            disabled={busy}
           />
         </Card>
 
@@ -116,7 +154,7 @@ function Profile() {
 
           <label className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-surface-2 border border-border cursor-pointer hover:bg-border transition text-sm font-medium">
             <Upload size={16} /> {uploading ? "Uploading..." : "Choose PDF"}
-            <input type="file" accept="application/pdf" onChange={handleCvUpload} disabled={uploading} className="hidden" />
+            <input type="file" accept="application/pdf" onChange={handleCvUpload} disabled={busy} className="hidden" />
           </label>
 
           {cvUrl && (
@@ -126,10 +164,11 @@ function Profile() {
           )}
         </Card>
 
-        <Button size="lg" disabled={saving}>
+        <Button type="submit" size="lg" disabled={busy}>
           {saving ? "Saving..." : "Save profile"}
         </Button>
       </form>
+      )}
     </div>
   );
 }
