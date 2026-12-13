@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { ownedCvPath, signCv } from "../utils/cvStorage.js";
 import Application from "../models/Application.js";
 import Job from "../models/Job.js";
 import Profile from "../models/Profile.js";
@@ -44,7 +45,8 @@ router.post("/", requireAuth, requireRole("student"), async (req, res) => {
     if (!profile) {
       return res.status(403).json({ message: "Student profile required" });
     }
-    if (typeof profile.cvUrl !== "string" || !profile.cvUrl.trim()) {
+    const cvPath = ownedCvPath(profile.cvUrl, req.user.id);
+    if (!cvPath) {
       return res.status(400).json({
         message: "Please upload your CV in My Profile before applying",
       });
@@ -55,13 +57,19 @@ router.post("/", requireAuth, requireRole("student"), async (req, res) => {
       return res.status(404).json({ message: "This job is not available" });
     }
 
+    try {
+      await signCv(cvPath, req.user.id); // Storage must be private and the referenced object available.
+    } catch {
+      return res.status(503).json({ message: "CV storage unavailable. Try again or upload your CV again." });
+    }
+
     // Identity and CV are derived from the authenticated account, not request fields.
     // The existing unique (job, studentId) index protects against duplicate writes.
     const application = await Application.create({
       job: jobId,
       studentId: req.user.id,
       studentEmail: req.user.email,
-      resumeLink: profile.cvUrl,
+      resumeLink: cvPath,
     });
 
     res.status(201).json(application);
