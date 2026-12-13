@@ -1,37 +1,55 @@
 import { Router } from "express";
 import Profile from "../models/Profile.js";
-import { requireAuth } from "../middleware/auth.js";
+import { requireIdentity, requireAuth, requireRole } from "../middleware/auth.js";
 
 const router = Router();
 
-// මගේ profile (role සමඟ)
-router.get("/me", requireAuth, async (req, res) => {
+// Lookup is available even before onboarding is completed.
+router.get("/me", requireIdentity, async (req, res) => {
   try {
     const profile = await Profile.findOne({ userId: req.user.id });
-    res.json(profile || { userId: req.user.id, role: "student" });
-  } catch (error) {
-    res.status(500).json({ message: error.message });
+    if (!profile) {
+      return res.json({ userId: req.user.id, role: null, profileRequired: true });
+    }
+    if (!["student", "employer", "admin"].includes(profile.role)) {
+      return res.status(403).json({ message: "Invalid account role. Contact support." });
+    }
+    res.json(profile);
+  } catch {
+    res.status(503).json({ message: "Profile service unavailable. Try again." });
   }
 });
 
-// Register වූ පසු profile සෑදීම
-router.post("/", requireAuth, async (req, res) => {
+// Idempotent setup: existing profiles and roles are never overwritten.
+router.post("/", requireIdentity, async (req, res) => {
   try {
-    const { role, companyName } = req.body;
-    const safeRole = role === "employer" ? "employer" : "student"; // admin කිසිවිටක නොවේ
-
     const existing = await Profile.findOne({ userId: req.user.id });
-    if (existing) return res.json(existing); // role නැවත වෙනස් කළ නොහැක
+    if (existing) return res.json(existing);
 
+    const { role, companyName } = req.body || {};
+    if (!["student", "employer"].includes(role)) {
+      return res.status(400).json({ message: "Choose Student or Employer" });
+    }
+    if (role === "employer" &&
+        (typeof companyName !== "string" || !companyName.trim() || companyName.trim().length > 150)) {
+      return res.status(400).json({ message: "Enter a company name (1–150 characters)" });
+    }
     const profile = await Profile.create({
       userId: req.user.id,
       email: req.user.email,
-      role: safeRole,
-      companyName: safeRole === "employer" ? companyName : undefined,
+      role,
+      ...(role === "employer" ? { companyName: companyName.trim() } : {}),
     });
     res.status(201).json(profile);
   } catch (error) {
-    res.status(400).json({ message: error.message });
+    // Concurrent setup requests: the unique userId index selects one winner.
+    if (error.code === 11000) {
+      try {
+        const existing = await Profile.findOne({ userId: req.user.id });
+        if (existing) return res.json(existing);
+      } catch { /* Return a retryable error below. */ }
+    }
+    res.status(503).json({ message: "Account setup could not be completed. Try again." });
   }
 });
 
@@ -84,34 +102,28 @@ router.put("/me", requireAuth, async (req, res) => {
   }
 });
 
-// Saved jobs ලැයිස්තුව
-router.get("/saved", requireAuth, async (req, res) => {
+// Existing saved-job functionality; no implicit profile creation.
+router.get("/saved", requireAuth, requireRole("student"), async (req, res) => {
   try {
     const profile = await Profile.findOne({ userId: req.user.id }).populate("savedJobs");
     res.json(profile?.savedJobs || []);
-  } catch (error) {
-    res.status(500).json({ message: error.message });
+  } catch {
+    res.status(500).json({ message: "Could not load saved jobs" });
   }
 });
 
-// Save / unsave (toggle)
-router.post("/saved/:jobId", requireAuth, async (req, res) => {
+router.post("/saved/:jobId", requireAuth, requireRole("student"), async (req, res) => {
   try {
-    let profile = await Profile.findOne({ userId: req.user.id });
-    if (!profile) {
-      profile = await Profile.create({ userId: req.user.id, email: req.user.email });
-    }
-
+    const profile = await Profile.findOne({ userId: req.user.id, role: "student" });
+    if (!profile) return res.status(404).json({ message: "Student profile not found" });
     const id = req.params.jobId;
     const exists = profile.savedJobs.some((j) => j.toString() === id);
-
     if (exists) profile.savedJobs.pull(id);
     else profile.savedJobs.push(id);
-
     await profile.save();
     res.json({ saved: !exists });
-  } catch (error) {
-    res.status(400).json({ message: error.message });
+  } catch {
+    res.status(400).json({ message: "Could not update saved jobs" });
   }
 });
 
