@@ -5,10 +5,10 @@ const vm = require('node:vm');
 const path = require('node:path');
 const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8').replace(/^import .*;\s*$/gm, '');
 const jobId = '0123456789abcdef01234567';
-const user = { id: 'student-test', email: 'student@example.invalid' };
-const cvUrl = 'https://example.invalid/test-cv.pdf';
+const user = { id: '12345678-1234-1234-1234-123456789abc', email: 'student@example.invalid' };
+const cvUrl = `${user.id}/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.pdf`;
 async function run(options = {}) {
-  const { role = 'student', token = 'valid', job = { isOpen: true, title: 'Demo', company: 'Demo Company', postedBy: 'employer-test' }, cv = cvUrl, body = { jobId }, endpoint = 'post/', duplicate = false, dbError = false, notificationError = false, profileGone = false } = options;
+  const { role = 'student', token = 'valid', job = { isOpen: true, title: 'Demo', company: 'Demo Company', postedBy: 'employer-test' }, cv = cvUrl, body = { jobId }, endpoint = 'post/', duplicate = false, dbError = false, notificationError = false, profileGone = false, storageError = false } = options;
   const handlers = {}, writes = [], notices = [], queries = [];
   const response = { code: 200, data: null, count: 0, status(n) { this.code = n; return this; }, json(data) { this.data = data; this.count++; return this; } };
   const router = { post: (p, ...f) => { handlers['post'+p] = f; }, get: (p, ...f) => { handlers['get'+p] = f; } };
@@ -16,6 +16,8 @@ async function run(options = {}) {
     process: { env: {} }, console: { warn() {} },
     createClient: () => ({ auth: { getUser: async () => token === 'valid' ? { data: { user } } : { error: { status: 401 } } } }),
     Router: () => router,
+    ownedCvPath: (value, id) => typeof value === 'string' && value.startsWith(id + '/') ? value : null,
+    signCv: async () => { if (storageError) throw Error('storage'); return 'https://example.invalid/signed'; },
     Profile: { findOne: async (q) => { if (q.userId === 'employer-test') { if (notificationError) throw Error('lookup'); return { email: 'employer@example.invalid' }; } return role === null || (q.role && profileGone) ? null : { role, cvUrl: cv }; } },
     Job: { findById: async (id) => { assert.equal(id, jobId); if (dbError) throw Error('database'); return job; } },
     Application: {
@@ -57,3 +59,6 @@ test('Student applies with verified identity and profile CV', async () => { cons
 test('Notification failures do not turn successful apply into failure', async () => { const r = await run({ notificationError: true }); assert.equal(r.response.code, 201); assert.equal(r.response.count, 1); assert.equal(r.writes.length, 1); });
 for (const role of ['employer', 'admin', null]) test(`Application history denied for ${role ?? 'incomplete account'}`, async () => { const r = await run({ role, endpoint: 'get/me' }); assert.equal(r.response.code, 403); assert.equal(r.queries.length, 0); });
 test('Student history uses authenticated user ID only', async () => { const r = await run({ endpoint: 'get/me' }); assert.equal(r.response.code, 200); assert.equal(r.queries.length, 1); assert.equal(r.queries[0].studentId, user.id); });
+
+test('Foreign CV reference rejected before application', async () => { const r = await run({ cv: 'other/file.pdf' }); assert.equal(r.response.code,400); assert.equal(r.writes.length,0); });
+test('Unavailable private storage blocks application', async () => { const r = await run({ storageError:true }); assert.equal(r.response.code,503); assert.equal(r.writes.length,0); });
