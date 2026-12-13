@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { Upload, FileText } from "lucide-react";
 import { apiFetch } from "../lib/api";
-import { supabase } from "../lib/supabase";
+import { openCv } from "../lib/openCv";
 import { useAuth } from "../context/useAuth";
 import { useTitle } from "../lib/useTitle";
 import Card from "../components/ui/Card";
@@ -18,7 +18,7 @@ function Profile() {
 function ProfileForm({ user }) {
 
   const [form, setForm] = useState({ name: "", degree: "", university: "", skills: "" });
-  const [cvUrl, setCvUrl] = useState("");
+  const [hasCv, setHasCv] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [loadState, setLoadState] = useState("loading");
@@ -41,7 +41,7 @@ function ProfileForm({ user }) {
           university: p.university || "",
           skills: (Array.isArray(p.skills) ? p.skills : []).join(", "),
         });
-        setCvUrl(p.cvUrl || "");
+        setHasCv(Boolean(p.cvUrl));
         setLoadState("ready");
       } catch (err) {
         if (controller.signal.aborted) return;
@@ -96,19 +96,12 @@ function ProfileForm({ user }) {
     try {
       setUploading(true);
 
-      const path = `${user.id}/cv.pdf`;
-      const { error } = await supabase.storage.from("cvs").upload(path, file, { upsert: true });
-      if (error) throw error;
-
-      const { data } = supabase.storage.from("cvs").getPublicUrl(path);
-      const url = `${data.publicUrl}?t=${Date.now()}`;
-
-      await apiFetch("/api/profile/me", {
-        method: "PUT",
-        body: JSON.stringify({ cvUrl: url }),
+      await apiFetch("/api/profile/me/cv", {
+        method: "POST",
+        headers: { "Content-Type": "application/pdf" },
+        body: file,
       });
-
-      setCvUrl(url);
+      setHasCv(true);
       toast.success("CV uploaded!", { id: toastId });
     } catch (err) {
       toast.error(err.message, { id: toastId });
@@ -150,17 +143,17 @@ function ProfileForm({ user }) {
           <p className="font-semibold flex items-center gap-2 mb-1">
             <FileText size={18} className="text-brand-400" /> CV
           </p>
-          <p className="text-sm text-muted mb-3">PDF only, max 2MB. Required before applying.</p>
+          <p className="text-sm text-muted mb-3">Private CV · PDF only, max 2MB. Required before applying.</p>
 
           <label className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-surface-2 border border-border cursor-pointer hover:bg-border transition text-sm font-medium">
             <Upload size={16} /> {uploading ? "Uploading..." : "Choose PDF"}
             <input type="file" accept="application/pdf" onChange={handleCvUpload} disabled={busy} className="hidden" />
           </label>
 
-          {cvUrl && (
-            <a href={cvUrl} target="_blank" rel="noreferrer" className="block mt-3 text-sm text-brand-400 hover:underline">
+          {hasCv && (
+            <button type="button" disabled={busy} onClick={() => openCv("/api/profile/me/cv")} className="block mt-3 text-sm text-brand-400 hover:underline">
               View my CV →
-            </a>
+            </button>
           )}
         </Card>
 
