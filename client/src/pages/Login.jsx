@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Navigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import { supabase } from "../lib/supabase";
 import { apiFetch } from "../lib/api";
+import { useAuth } from "../context/useAuth";
 import { useTitle } from "../lib/useTitle";
 import Card from "../components/ui/Card";
 import Button from "../components/ui/Button";
@@ -10,92 +11,139 @@ import Input from "../components/ui/Input";
 
 function Login() {
   useTitle("Sign in");
+  const { user, role, loading, profileStatus, profileError, refreshProfile } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState("student");
+  const [accountRole, setAccountRole] = useState("student");
   const [companyName, setCompanyName] = useState("");
   const [isRegister, setIsRegister] = useState(false);
   const [busy, setBusy] = useState(false);
-  const navigate = useNavigate();
 
-  const handleSubmit = async (e) => {
+  async function handleSubmit(e) {
     e.preventDefault();
+    if (busy) return;
     setBusy(true);
-
-    const { error } = isRegister
-      ? await supabase.auth.signUp({ email, password })
-      : await supabase.auth.signInWithPassword({ email, password });
-
-    if (error) {
-      setBusy(false);
-      return toast.error(error.message);
-    }
-
     try {
-      if (isRegister) {
-        await apiFetch("/api/profile", {
-          method: "POST",
-          body: JSON.stringify({ role, companyName }),
-        });
+      const { data, error } = isRegister
+        ? await supabase.auth.signUp({ email: email.trim(), password })
+        : await supabase.auth.signInWithPassword({ email: email.trim(), password });
+      if (error) throw error;
+      setPassword("");
+      if (!data.session) {
+        setIsRegister(false);
+        toast("Check your email if confirmation is required, then sign in.");
       }
-      const profile = await apiFetch("/api/profile/me");
-      toast.success(isRegister ? "Account created!" : "Welcome back!");
-      navigate(profile.role === "employer" ? "/employer" : profile.role === "admin" ? "/admin" : "/jobs");
-    } catch {
-      navigate("/jobs");
+      // AuthContext checks the authenticated user's actual profile next.
+    } catch (error) {
+      toast.error(error.message || "Authentication failed");
     } finally {
       setBusy(false);
     }
-  };
+  }
+
+  async function completeSetup(e) {
+    e.preventDefault();
+    if (busy || !user || profileStatus !== "missing") return;
+    if (accountRole === "employer" && !companyName.trim()) {
+      return toast.error("Enter your company name");
+    }
+    setBusy(true);
+    try {
+      await apiFetch("/api/profile", {
+        method: "POST",
+        body: JSON.stringify({ role: accountRole, companyName: companyName.trim() }),
+      });
+      toast.success("Account setup completed");
+    } catch (error) {
+      toast.error(error.message || "Account setup failed. Try again.");
+    } finally {
+      // Check again even after a failed response: the write may have succeeded.
+      refreshProfile();
+      setBusy(false);
+    }
+  }
+
+  async function signOut() {
+    try {
+      const { error } = await supabase.auth.signOut();
+      if (error) throw error;
+      setPassword("");
+      setIsRegister(false);
+      setAccountRole("student");
+      setCompanyName("");
+    } catch (error) {
+      toast.error(error.message || "Could not sign out");
+    }
+  }
+
+  if (user && profileStatus === "ready" && !busy) {
+    const destination = role === "admin" ? "/admin" : role === "employer" ? "/employer" : "/jobs";
+    return <Navigate to={destination} replace />;
+  }
 
   return (
     <div className="max-w-md mx-auto px-4 py-16">
       <Card className="p-8">
-        <h1 className="text-2xl font-bold">{isRegister ? "Create your account" : "Welcome back"}</h1>
-        <p className="text-muted text-sm mt-1 mb-6">
-          {isRegister ? "Join TalentBridge to find internships and jobs." : "Sign in to continue."}
-        </p>
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <Input id="email" label="Email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-          <Input
-            id="password"
-            label="Password (min 6 characters)"
-            type="password"
-            required
-            minLength={6}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-
-          {isRegister && (
-            <>
+        {loading ? (
+          <p className="text-muted" role="status">Checking your account...</p>
+        ) : user && profileStatus === "error" ? (
+          <div className="space-y-4">
+            <h1 className="text-2xl font-bold">Could not load your account</h1>
+            <p className="text-danger text-sm" role="alert">{profileError}</p>
+            <Button type="button" className="w-full" onClick={refreshProfile}>Try again</Button>
+            <Button type="button" variant="secondary" className="w-full" onClick={signOut}>Sign out</Button>
+          </div>
+        ) : user && profileStatus === "missing" ? (
+          <>
+            <h1 className="text-2xl font-bold">Complete your account</h1>
+            <p className="text-muted text-sm mt-1 mb-6">
+              You are signed in. Choose your account type to finish setup.
+            </p>
+            <form onSubmit={completeSetup} className="space-y-4">
               <div>
                 <label htmlFor="role" className="block text-sm font-medium text-muted mb-1.5">I am a</label>
-                <select
-                  id="role"
-                  value={role}
-                  onChange={(e) => setRole(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-lg bg-surface-2 border border-border text-text"
-                >
+                <select id="role" value={accountRole} disabled={busy}
+                  onChange={(e) => setAccountRole(e.target.value)}
+                  className="w-full px-4 py-2.5 rounded-lg bg-surface-2 border border-border text-text">
                   <option value="student">Student / Job seeker</option>
                   <option value="employer">Employer</option>
                 </select>
               </div>
-              {role === "employer" && (
-                <Input id="company" label="Company name" value={companyName} onChange={(e) => setCompanyName(e.target.value)} />
+              {accountRole === "employer" && (
+                <Input id="company" label="Company name" required maxLength={150}
+                  disabled={busy} value={companyName} onChange={(e) => setCompanyName(e.target.value)} />
               )}
-            </>
-          )}
-
-          <Button className="w-full" disabled={busy}>
-            {busy ? "Please wait..." : isRegister ? "Register" : "Sign in"}
-          </Button>
-        </form>
-
-        <button type="button" onClick={() => setIsRegister(!isRegister)} className="mt-5 text-sm text-brand-400 hover:underline">
-          {isRegister ? "Have an account? Sign in" : "New here? Create an account"}
-        </button>
+              <Button type="submit" className="w-full" disabled={busy}>
+                {busy ? "Completing setup..." : "Complete setup"}
+              </Button>
+              <Button type="button" variant="secondary" className="w-full" disabled={busy} onClick={signOut}>Sign out</Button>
+            </form>
+          </>
+        ) : user ? (
+          <p className="text-muted" role="status">Finishing sign in...</p>
+        ) : (
+          <>
+            <h1 className="text-2xl font-bold">{isRegister ? "Create your account" : "Welcome back"}</h1>
+            <p className="text-muted text-sm mt-1 mb-6">
+              {isRegister ? "Create your login first, then choose your account type." : "Sign in to continue."}
+            </p>
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <Input id="email" label="Email" type="email" required autoComplete="email"
+                disabled={busy} value={email} onChange={(e) => setEmail(e.target.value)} />
+              <Input id="password" label="Password (min 6 characters)" type="password"
+                required minLength={isRegister ? 6 : undefined}
+                autoComplete={isRegister ? "new-password" : "current-password"}
+                disabled={busy} value={password} onChange={(e) => setPassword(e.target.value)} />
+              <Button type="submit" className="w-full" disabled={busy}>
+                {busy ? "Please wait..." : isRegister ? "Register" : "Sign in"}
+              </Button>
+            </form>
+            <button type="button" disabled={busy} onClick={() => setIsRegister(!isRegister)}
+              className="mt-5 text-sm text-brand-400 hover:underline">
+              {isRegister ? "Have an account? Sign in" : "New here? Create an account"}
+            </button>
+          </>
+        )}
       </Card>
     </div>
   );

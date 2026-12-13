@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { Briefcase, Users, Trash2, FileText, Clock, CheckCircle2, XCircle, Inbox } from "lucide-react";
 import { apiFetch } from "../lib/api";
+import { openCv } from "../lib/openCv";
 import { useTitle } from "../lib/useTitle";
 import Card from "../components/ui/Card";
 import Badge from "../components/ui/Badge";
@@ -216,14 +217,13 @@ function EmployerDashboard() {
                   <div className="flex items-center gap-3 mt-1">
                     <Badge tone={statusTone[app.status]}>{app.status}</Badge>
                     {app.resumeLink && (
-                      <a
-                        href={app.resumeLink}
-                        target="_blank"
-                        rel="noreferrer"
+                      <button
+                        type="button"
+                        onClick={() => openCv(`/api/employer/applications/${app._id}/cv`)}
                         className="inline-flex items-center gap-1 text-sm text-brand-400 hover:underline"
                       >
                         <FileText size={14} /> View CV
-                      </a>
+                      </button>
                     )}
                   </div>
                 </div>

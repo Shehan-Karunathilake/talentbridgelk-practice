@@ -13,7 +13,7 @@ const linkClass = ({ isActive }) =>
   }`;
 
 function Navbar() {
-  const { user, role } = useAuth();
+  const { user, role, profileStatus } = useAuth();
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
 
@@ -23,6 +23,12 @@ function Navbar() {
       <NavLink to="/jobs" className={linkClass} onClick={close}>Jobs / Interns</NavLink>
       <NavLink to="/about" className={linkClass} onClick={close}>About</NavLink>
       <NavLink to="/faq" className={linkClass} onClick={close}>FAQ</NavLink>
+
+      {user && ["missing", "error"].includes(profileStatus) && (
+        <NavLink to="/login" className={linkClass} onClick={close}>
+          {profileStatus === "missing" ? "Complete setup" : "Retry account"}
+        </NavLink>
+      )}
 
       {/* Student ට පමණයි */}
       {user && role === "student" && (

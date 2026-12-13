@@ -11,8 +11,15 @@ import Button from "../components/ui/Button";
 
 function JobDetails() {
   const { id } = useParams();
+  const auth = useAuth();
+  // Remount local state when the job, account or verified role changes.
+  return <JobDetailsContent key={`${id}:${auth.user?.id || "guest"}:${auth.profileStatus}:${auth.role}`} id={id} auth={auth} />;
+}
+
+function JobDetailsContent({ id, auth }) {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, role, loading, profileStatus } = auth;
+  const isStudent = profileStatus === "ready" && role === "student";
 
   const [job, setJob] = useState(null);
   const [error, setError] = useState(null);
@@ -20,35 +27,67 @@ function JobDetails() {
   const [applying, setApplying] = useState(false);
   const [gap, setGap] = useState(null);
   const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [status, setStatus] = useState({ applications: "loading", saved: "loading" });
+  const [revision, setRevision] = useState(0);
 
   useTitle(job?.title);
 
   useEffect(() => {
-    const load = async () => {
-      try {
-        const res = await fetch(`${API}/api/jobs/${id}`);
-        if (!res.ok) throw new Error("Job not found");
-        setJob(await res.json());
-      } catch (err) {
-        setError(err.message);
-      }
-    };
-    load();
+    const controller = new AbortController();
+    fetch(`${API}/api/jobs/${id}`, { signal: controller.signal })
+      .then(async (res) => {
+        if (!res.ok) throw new Error("Job not found or unavailable");
+        return res.json();
+      })
+      .then((data) => { if (!controller.signal.aborted) setJob(data); })
+      .catch((err) => { if (!controller.signal.aborted) setError(err.message); });
+    return () => controller.abort();
   }, [id]);
 
   useEffect(() => {
-    if (!user) return;
-    apiFetch(`/api/roadmap/${id}`)
-      .then(setGap)
-      .catch(() => setGap(null));
-  }, [id, user]);
+    if (!isStudent) return;
+    const controller = new AbortController();
+    apiFetch(`/api/roadmap/${id}`, { signal: controller.signal })
+      .then((data) => { if (!controller.signal.aborted) setGap(data); })
+      .catch(() => { if (!controller.signal.aborted) setGap(null); });
+    return () => controller.abort();
+  }, [id, isStudent]);
+
+  useEffect(() => {
+    if (!isStudent) return;
+    const controller = new AbortController();
+    const options = { signal: controller.signal };
+    apiFetch("/api/applications/me", options)
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        if (!Array.isArray(data)) throw new Error("Invalid applications response");
+        setApplied(data.some((a) => String(a.job?._id ?? a.job) === id));
+        setStatus((s) => ({ ...s, applications: "ready" }));
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setStatus((s) => ({ ...s, applications: "error" }));
+      });
+    apiFetch("/api/profile/saved", options)
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        if (!Array.isArray(data)) throw new Error("Invalid saved jobs response");
+        setSaved(data.some((j) => String(j?._id ?? j) === id));
+        setStatus((s) => ({ ...s, saved: "ready" }));
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setStatus((s) => ({ ...s, saved: "error" }));
+      });
+    return () => controller.abort();
+  }, [id, isStudent, revision]);
+
+  const retryStatus = () => {
+    setStatus({ applications: "loading", saved: "loading" });
+    setRevision((n) => n + 1);
+  };
 
   const handleApply = async () => {
-    if (!user) {
-      toast("Please sign in to apply");
-      navigate("/login");
-      return;
-    }
+    if (!isStudent || status.applications !== "ready" || applied || applying || !job?.isOpen) return;
     try {
       setApplying(true);
       await apiFetch("/api/applications", {
@@ -59,23 +98,25 @@ function JobDetails() {
       toast.success("Applied successfully!");
     } catch (err) {
       toast.error(err.message);
+      // Recheck the persisted state before allowing another attempt.
+      retryStatus();
     } finally {
       setApplying(false);
     }
   };
 
   const toggleSave = async () => {
-    if (!user) {
-      toast("Please sign in to save jobs");
-      navigate("/login");
-      return;
-    }
+    if (!isStudent || status.saved !== "ready" || saving) return;
     try {
+      setSaving(true);
       const res = await apiFetch(`/api/profile/saved/${id}`, { method: "POST" });
       setSaved(res.saved);
       toast.success(res.saved ? "Job saved" : "Removed from saved");
     } catch (err) {
       toast.error(err.message);
+      retryStatus();
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -167,14 +208,38 @@ function JobDetails() {
         </Card>
       )}
 
-      <div className="flex flex-wrap gap-3 mt-6">
-        <Button size="lg" onClick={handleApply} disabled={applied || applying}>
-          {applied ? "Applied ✔" : applying ? "Applying..." : "Apply Now"}
-        </Button>
-        <Button size="lg" variant="secondary" onClick={toggleSave}>
-          <Heart size={18} className={saved ? "fill-brand-400 text-brand-400" : ""} />
-          {saved ? "Saved" : "Save"}
-        </Button>
+      <div className="mt-6 space-y-3">
+        {loading ? (
+          <p className="text-sm text-muted">Checking account access...</p>
+        ) : !user ? (
+          <Button size="lg" onClick={() => navigate("/login")}>Sign in to apply or save</Button>
+        ) : profileStatus === "missing" ? (
+          <Button size="lg" onClick={() => navigate("/login")}>Complete account setup</Button>
+        ) : profileStatus === "error" ? (
+          <Button size="lg" onClick={auth.refreshProfile}>Retry account check</Button>
+        ) : !isStudent ? (
+          <p className="text-sm text-muted">Only Student / Job seeker accounts can apply or save jobs.</p>
+        ) : (
+          <>
+            {!job.isOpen && <p className="text-sm text-warning">This job is closed.</p>}
+            {(status.applications === "error" || status.saved === "error") && (
+              <div className="flex flex-wrap items-center gap-3">
+                <p className="text-sm text-danger">Could not verify your application or saved status.</p>
+                <Button size="sm" variant="secondary" disabled={applying || saving} onClick={retryStatus}>Try again</Button>
+              </div>
+            )}
+            <div className="flex flex-wrap gap-3">
+              <Button size="lg" onClick={handleApply} disabled={!job.isOpen || applied || applying || saving || status.applications !== "ready"}>
+                {applied ? "Applied ✔" : applying ? "Applying..." : !job.isOpen ? "Job closed" : status.applications !== "ready" ? "Checking application..." : "Apply Now"}
+              </Button>
+              <Button size="lg" variant="secondary" onClick={toggleSave} disabled={saving || applying || status.saved !== "ready"}>
+                <Heart size={18} className={saved ? "fill-brand-400 text-brand-400" : ""} />
+                {saving ? "Saving..." : status.saved !== "ready" ? "Checking saved status..." : saved ? "Saved" : "Save"}
+              </Button>
+            </div>
+            <p className="text-xs text-muted">A CV is required before applying. <Link to="/profile" className="text-brand-400 hover:underline">My Profile</Link></p>
+          </>
+        )}
       </div>
     </div>
   );

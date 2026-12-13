@@ -1,93 +1,165 @@
-import { Router } from "express";
+import { Router, raw } from "express";
+import { CV_LIMIT, isPdfBuffer, ownedCvPath, signCv, uploadCv } from "../utils/cvStorage.js";
 import Profile from "../models/Profile.js";
-import { requireAuth } from "../middleware/auth.js";
+import { requireIdentity, requireAuth, requireRole } from "../middleware/auth.js";
 
 const router = Router();
 
-// මගේ profile (role සමඟ)
-router.get("/me", requireAuth, async (req, res) => {
+// Lookup is available even before onboarding is completed.
+router.get("/me", requireIdentity, async (req, res) => {
   try {
     const profile = await Profile.findOne({ userId: req.user.id });
-    res.json(profile || { userId: req.user.id, role: "student" });
-  } catch (error) {
-    res.status(500).json({ message: error.message });
+    if (!profile) {
+      return res.json({ userId: req.user.id, role: null, profileRequired: true });
+    }
+    if (!["student", "employer", "admin"].includes(profile.role)) {
+      return res.status(403).json({ message: "Invalid account role. Contact support." });
+    }
+    res.json(profile);
+  } catch {
+    res.status(503).json({ message: "Profile service unavailable. Try again." });
   }
 });
 
-// Register වූ පසු profile සෑදීම
-router.post("/", requireAuth, async (req, res) => {
+// Idempotent setup: existing profiles and roles are never overwritten.
+router.post("/", requireIdentity, async (req, res) => {
   try {
-    const { role, companyName } = req.body;
-    const safeRole = role === "employer" ? "employer" : "student"; // admin කිසිවිටක නොවේ
-
     const existing = await Profile.findOne({ userId: req.user.id });
-    if (existing) return res.json(existing); // role නැවත වෙනස් කළ නොහැක
+    if (existing) return res.json(existing);
 
+    const { role, companyName } = req.body || {};
+    if (!["student", "employer"].includes(role)) {
+      return res.status(400).json({ message: "Choose Student or Employer" });
+    }
+    if (role === "employer" &&
+        (typeof companyName !== "string" || !companyName.trim() || companyName.trim().length > 150)) {
+      return res.status(400).json({ message: "Enter a company name (1–150 characters)" });
+    }
     const profile = await Profile.create({
       userId: req.user.id,
       email: req.user.email,
-      role: safeRole,
-      companyName: safeRole === "employer" ? companyName : undefined,
+      role,
+      ...(role === "employer" ? { companyName: companyName.trim() } : {}),
     });
     res.status(201).json(profile);
   } catch (error) {
-    res.status(400).json({ message: error.message });
+    // Concurrent setup requests: the unique userId index selects one winner.
+    if (error.code === 11000) {
+      try {
+        const existing = await Profile.findOne({ userId: req.user.id });
+        if (existing) return res.json(existing);
+      } catch { /* Return a retryable error below. */ }
+    }
+    res.status(503).json({ message: "Account setup could not be completed. Try again." });
   }
 });
 
 // මගේ profile යාවත්කාලීන (role වෙනස් කළ නොහැක)
-router.put("/me", requireAuth, async (req, res) => {
+router.put("/me", requireAuth, requireRole("student"), async (req, res) => {
   try {
-    const { name, degree, university, skills, cvUrl } = req.body;
+    const body = req.body;
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return res.status(400).json({ message: "Invalid profile data" });
+    }
 
-    const update = {
-      name,
-      degree,
-      university,
-      skills: Array.isArray(skills) ? skills : [],
-      email: req.user.email,
-    };
-    if (cvUrl) update.cvUrl = cvUrl; // CV upload කළ විට පමණක්
+    const update = {};
+    for (const field of ["name", "degree", "university"]) {
+      if (!Object.hasOwn(body, field)) continue;
+      if (typeof body[field] !== "string" || !body[field].trim()) {
+        return res.status(400).json({ message: `${field} must not be empty` });
+      }
+      update[field] = body[field].trim();
+    }
+    if (Object.hasOwn(body, "skills")) {
+      if (!Array.isArray(body.skills) || body.skills.some((s) => typeof s !== "string")) {
+        return res.status(400).json({ message: "Skills must be an array of strings" });
+      }
+      update.skills = [...new Set(body.skills.map((s) => s.trim()).filter(Boolean))];
+    }
+    if (Object.hasOwn(body, "cvUrl")) {
+      return res.status(400).json({ message: "Use the secure CV upload endpoint" });
+    }
+    if (!Object.keys(update).length) {
+      return res.status(400).json({ message: "No editable profile fields supplied" });
+    }
+    update.email = req.user.email;
 
+    // Only update an existing student profile; never create a role on edit.
     const profile = await Profile.findOneAndUpdate(
-      { userId: req.user.id },
-      { $set: update, $setOnInsert: { role: "student" } },
-      { new: true, upsert: true, runValidators: true }
+      { userId: req.user.id, role: "student" },
+      { $set: update },
+      { new: true, runValidators: true }
     );
+    if (!profile) {
+      return res.status(404).json({ message: "Student profile not found" });
+    }
     res.json(profile);
   } catch (error) {
     res.status(400).json({ message: error.message });
   }
 });
 
-// Saved jobs ලැයිස්තුව
-router.get("/saved", requireAuth, async (req, res) => {
+// Receive raw PDF bytes only after authentication and role checks.
+router.post("/me/cv", requireAuth, requireRole("student"), (req, res, next) => {
+  if (!req.is("application/pdf")) return res.status(415).json({ message: "Only PDF files are allowed" });
+  raw({ type: "application/pdf", limit: CV_LIMIT })(req, res, (error) => {
+    if (error) return res.status(error.status === 413 ? 413 : 400).json({ message: "Invalid PDF or file exceeds 2MB" });
+    next();
+  });
+}, async (req, res) => {
+  if (!isPdfBuffer(req.body)) return res.status(400).json({ message: "Choose a valid PDF (maximum 2MB)" });
   try {
-    const profile = await Profile.findOne({ userId: req.user.id }).populate("savedJobs");
-    res.json(profile?.savedJobs || []);
-  } catch (error) {
-    res.status(500).json({ message: error.message });
+    const existing = await Profile.findOne({ userId: req.user.id, role: "student" });
+    if (!existing) return res.status(404).json({ message: "Student profile not found" });
+    const path = await uploadCv(req.user.id, req.body);
+    const profile = await Profile.findOneAndUpdate(
+      { userId: req.user.id, role: "student" },
+      { $set: { cvUrl: path } },
+      { new: true, runValidators: true }
+    );
+    if (!profile) return res.status(404).json({ message: "Student profile not found" });
+    // Do not delete the previous file: existing applications may reference it.
+    res.status(201).json({ hasCv: true });
+  } catch {
+    res.status(503).json({ message: "CV upload could not be completed. Try again." });
   }
 });
 
-// Save / unsave (toggle)
-router.post("/saved/:jobId", requireAuth, async (req, res) => {
+router.get("/me/cv", requireAuth, requireRole("student"), async (req, res) => {
+  res.set("Cache-Control", "no-store");
   try {
-    let profile = await Profile.findOne({ userId: req.user.id });
-    if (!profile) {
-      profile = await Profile.create({ userId: req.user.id, email: req.user.email });
+    const profile = await Profile.findOne({ userId: req.user.id, role: "student" });
+    if (!ownedCvPath(profile?.cvUrl, req.user.id)) {
+      return res.status(404).json({ message: "CV unavailable. Please upload your PDF again." });
     }
+    res.json({ url: await signCv(profile.cvUrl, req.user.id) });
+  } catch {
+    res.status(503).json({ message: "Could not open CV. Try again or upload a new PDF." });
+  }
+});
 
+// Existing saved-job functionality; no implicit profile creation.
+router.get("/saved", requireAuth, requireRole("student"), async (req, res) => {
+  try {
+    const profile = await Profile.findOne({ userId: req.user.id }).populate("savedJobs");
+    res.json(profile?.savedJobs || []);
+  } catch {
+    res.status(500).json({ message: "Could not load saved jobs" });
+  }
+});
+
+router.post("/saved/:jobId", requireAuth, requireRole("student"), async (req, res) => {
+  try {
+    const profile = await Profile.findOne({ userId: req.user.id, role: "student" });
+    if (!profile) return res.status(404).json({ message: "Student profile not found" });
     const id = req.params.jobId;
     const exists = profile.savedJobs.some((j) => j.toString() === id);
-
     if (exists) profile.savedJobs.pull(id);
     else profile.savedJobs.push(id);
-
     await profile.save();
     res.json({ saved: !exists });
-  } catch (error) {
-    res.status(400).json({ message: error.message });
+  } catch {
+    res.status(400).json({ message: "Could not update saved jobs" });
   }
 });
 
