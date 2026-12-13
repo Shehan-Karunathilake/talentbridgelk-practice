@@ -1,4 +1,5 @@
-import { Router } from "express";
+import { Router, raw } from "express";
+import { CV_LIMIT, isPdfBuffer, ownedCvPath, signCv, uploadCv } from "../utils/cvStorage.js";
 import Profile from "../models/Profile.js";
 import { requireIdentity, requireAuth, requireRole } from "../middleware/auth.js";
 
@@ -54,7 +55,7 @@ router.post("/", requireIdentity, async (req, res) => {
 });
 
 // මගේ profile යාවත්කාලීන (role වෙනස් කළ නොහැක)
-router.put("/me", requireAuth, async (req, res) => {
+router.put("/me", requireAuth, requireRole("student"), async (req, res) => {
   try {
     const body = req.body;
     if (!body || typeof body !== "object" || Array.isArray(body)) {
@@ -76,11 +77,7 @@ router.put("/me", requireAuth, async (req, res) => {
       update.skills = [...new Set(body.skills.map((s) => s.trim()).filter(Boolean))];
     }
     if (Object.hasOwn(body, "cvUrl")) {
-      if (typeof body.cvUrl !== "string" || !body.cvUrl.trim()) {
-        return res.status(400).json({ message: "Invalid CV URL" });
-      }
-      // Existing public CV flow retained until the private-storage migration.
-      update.cvUrl = body.cvUrl.trim();
+      return res.status(400).json({ message: "Use the secure CV upload endpoint" });
     }
     if (!Object.keys(update).length) {
       return res.status(400).json({ message: "No editable profile fields supplied" });
@@ -99,6 +96,45 @@ router.put("/me", requireAuth, async (req, res) => {
     res.json(profile);
   } catch (error) {
     res.status(400).json({ message: error.message });
+  }
+});
+
+// Receive raw PDF bytes only after authentication and role checks.
+router.post("/me/cv", requireAuth, requireRole("student"), (req, res, next) => {
+  if (!req.is("application/pdf")) return res.status(415).json({ message: "Only PDF files are allowed" });
+  raw({ type: "application/pdf", limit: CV_LIMIT })(req, res, (error) => {
+    if (error) return res.status(error.status === 413 ? 413 : 400).json({ message: "Invalid PDF or file exceeds 2MB" });
+    next();
+  });
+}, async (req, res) => {
+  if (!isPdfBuffer(req.body)) return res.status(400).json({ message: "Choose a valid PDF (maximum 2MB)" });
+  try {
+    const existing = await Profile.findOne({ userId: req.user.id, role: "student" });
+    if (!existing) return res.status(404).json({ message: "Student profile not found" });
+    const path = await uploadCv(req.user.id, req.body);
+    const profile = await Profile.findOneAndUpdate(
+      { userId: req.user.id, role: "student" },
+      { $set: { cvUrl: path } },
+      { new: true, runValidators: true }
+    );
+    if (!profile) return res.status(404).json({ message: "Student profile not found" });
+    // Do not delete the previous file: existing applications may reference it.
+    res.status(201).json({ hasCv: true });
+  } catch {
+    res.status(503).json({ message: "CV upload could not be completed. Try again." });
+  }
+});
+
+router.get("/me/cv", requireAuth, requireRole("student"), async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  try {
+    const profile = await Profile.findOne({ userId: req.user.id, role: "student" });
+    if (!ownedCvPath(profile?.cvUrl, req.user.id)) {
+      return res.status(404).json({ message: "CV unavailable. Please upload your PDF again." });
+    }
+    res.json({ url: await signCv(profile.cvUrl, req.user.id) });
+  } catch {
+    res.status(503).json({ message: "Could not open CV. Try again or upload a new PDF." });
   }
 });
 
