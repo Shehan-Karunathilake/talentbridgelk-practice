@@ -10,7 +10,7 @@ async function run(body, missing = false) {
   for (const method of ['get', 'post', 'put']) router[method] = (p, ...fns) => { handlers[method+p] = fns.at(-1); };
   let call;
   const Profile = { findOneAndUpdate: async (...args) => { call = JSON.parse(JSON.stringify(args)); return missing ? null : { _id:'demo', ...call[1].$set }; } };
-  vm.runInNewContext(src.replace(/^import .*;\s*$/gm, '').replace(/export default router;?/, ''), { Router: () => router, Profile, requireAuth: () => {} });
+  vm.runInNewContext(src.replace(/^import .*;\s*$/gm, '').replace(/export default router;?/, ''), { Router: () => router, Profile, requireIdentity: () => {}, requireAuth: () => {}, requireRole: () => () => {} });
   const res = { code: 200, data: null, status(n) { this.code=n; return this; }, json(data) { this.data=data; return this; } };
   await handlers['put/me']({body, user:{id:'demo-id', email:'student@example.invalid'}}, res);
   return {res, call};
