@@ -15,9 +15,9 @@ async function run(body, missing = false) {
   await handlers['put/me']({body, user:{id:'demo-id', email:'student@example.invalid'}}, res);
   return {res, call};
 }
-test('CV-only update leaves unrelated fields absent', async () => {
+test('Direct CV URL update rejected without writes', async () => {
   const {res,call}=await run({cvUrl:'https://example.invalid/cv.pdf'});
-  assert.equal(res.code,200); assert.deepEqual(call[1].$set,{cvUrl:'https://example.invalid/cv.pdf',email:'student@example.invalid'});
+  assert.equal(res.code,400); assert.equal(call,undefined);
 });
 test('Profile update preserves omitted CV and skills', async () => {
   const {res,call}=await run({name:' Demo '}); assert.equal(res.code,200); assert.deepEqual(call[1].$set,{name:'Demo',email:'student@example.invalid'});
