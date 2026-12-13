@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { ownedCvPath, signCv } from "../utils/cvStorage.js";
 import Job from "../models/Job.js";
 import Application from "../models/Application.js";
 import { requireAuth, requireRole } from "../middleware/auth.js";
@@ -48,6 +49,26 @@ router.get("/jobs/:id/applications", async (req, res) => {
     res.json(applications);
   } catch {
     res.status(400).json({ message: "Invalid job id" });
+  }
+});
+
+// Only the owner of the vacancy may access a submitted CV. Admin role alone grants no access.
+router.get("/applications/:id/cv", requireRole("employer"), async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  if (!/^[a-fA-F0-9]{24}$/.test(req.params.id)) {
+    return res.status(400).json({ message: "Invalid application ID" });
+  }
+  try {
+    const application = await Application.findById(req.params.id);
+    if (!application) return res.status(404).json({ message: "Application not found" });
+    const job = await Job.findOne({ _id: application.job, postedBy: req.user.id });
+    if (!job) return res.status(404).json({ message: "Application not found" });
+    if (!ownedCvPath(application.resumeLink, application.studentId)) {
+      return res.status(404).json({ message: "Submitted CV unavailable. Contact support." });
+    }
+    res.json({ url: await signCv(application.resumeLink, application.studentId) });
+  } catch {
+    res.status(503).json({ message: "Could not open submitted CV. Try again." });
   }
 });
 
