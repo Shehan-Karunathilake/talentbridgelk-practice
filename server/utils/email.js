@@ -1,16 +1,25 @@
 import nodemailer from "nodemailer";
 
+// Gmail SMTP transporter
 const transporter = nodemailer.createTransport({
   service: "gmail",
+
   auth: {
     user: process.env.EMAIL_USER,
     pass: process.env.EMAIL_PASS,
   },
 });
 
-// Email යැවීම අසාර්ථක වුවත් ප්‍රධාන ක්‍රියාවලිය (Apply) නොකඩන ලෙස
+// Send notification without interrupting main operations.
 export async function sendEmail(to, subject, text) {
-  if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS || !to) return;
+  // Email notifications are optional.
+  if (
+    !process.env.EMAIL_USER ||
+    !process.env.EMAIL_PASS ||
+    !to
+  ) {
+    return;
+  }
 
   try {
     await transporter.sendMail({
@@ -19,7 +28,10 @@ export async function sendEmail(to, subject, text) {
       subject,
       text,
     });
-  } catch (error) {
-    console.error("Email failed:", error.message);
+  } catch {
+    // Avoid exposing confidential SMTP information.
+    console.error(
+      "Email notification failed. Check SMTP configuration."
+    );
   }
 }
