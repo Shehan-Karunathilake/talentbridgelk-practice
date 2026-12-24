@@ -1,3 +1,4 @@
+import { deleteJob } from "../utils/jobWrites.js";
 import { Router } from "express";
 import Job from "../models/Job.js";
 import Profile from "../models/Profile.js";
@@ -23,15 +24,7 @@ router.get("/jobs", async (req, res) => {
 });
 
 // Job එකක් මකන්න (fake/expired)
-router.delete("/jobs/:id", async (req, res) => {
-  try {
-    const job = await Job.findByIdAndDelete(req.params.id);
-    if (!job) return res.status(404).json({ message: "Job not found" });
-    res.json({ message: "Job deleted" });
-  } catch {
-    res.status(400).json({ message: "Invalid job id" });
-  }
-});
+router.delete("/jobs/:id", (req, res) => deleteJob(req, res, "admin"));
 
 // සියලු users
 router.get("/users", async (req, res) => {

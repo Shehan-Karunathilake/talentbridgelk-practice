@@ -1,3 +1,4 @@
+import { withOpenJob } from "../utils/jobWrites.js";
 import { Router } from "express";
 import { ownedCvPath, signCv } from "../utils/cvStorage.js";
 import Application from "../models/Application.js";
@@ -65,12 +66,18 @@ router.post("/", requireAuth, requireRole("student"), async (req, res) => {
 
     // Identity and CV are derived from the authenticated account, not request fields.
     // The existing unique (job, studentId) index protects against duplicate writes.
-    const application = await Application.create({
-      job: jobId,
-      studentId: req.user.id,
-      studentEmail: req.user.email,
-      resumeLink: cvPath,
+    const application = await withOpenJob(jobId, async (session) => {
+      const [created] = await Application.create([{
+        job: jobId,
+        studentId: req.user.id,
+        studentEmail: req.user.email,
+        resumeLink: cvPath,
+      }], { session });
+      return created;
     });
+    if (!application) {
+      return res.status(404).json({ message: "This job is not available" });
+    }
 
     res.status(201).json(application);
     void notifyApplication(req.user, job);

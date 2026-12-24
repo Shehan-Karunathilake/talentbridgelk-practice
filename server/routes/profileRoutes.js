@@ -1,3 +1,4 @@
+import { withOpenJob } from "../utils/jobWrites.js";
 import { Router, raw } from "express";
 import { CV_LIMIT, isPdfBuffer, ownedCvPath, signCv, uploadCv } from "../utils/cvStorage.js";
 import Profile from "../models/Profile.js";
@@ -149,17 +150,27 @@ router.get("/saved", requireAuth, requireRole("student"), async (req, res) => {
 });
 
 router.post("/saved/:jobId", requireAuth, requireRole("student"), async (req, res) => {
+  const id = req.params.jobId;
+  if (typeof id !== "string" || !/^[a-f0-9]{24}$/i.test(id)) {
+    return res.status(400).json({ message: "Invalid job ID" });
+  }
   try {
-    const profile = await Profile.findOne({ userId: req.user.id, role: "student" });
-    if (!profile) return res.status(404).json({ message: "Student profile not found" });
-    const id = req.params.jobId;
-    const exists = profile.savedJobs.some((j) => j.toString() === id);
-    if (exists) profile.savedJobs.pull(id);
-    else profile.savedJobs.push(id);
-    await profile.save();
-    res.json({ saved: !exists });
+    const student = { userId: req.user.id, role: "student" };
+    // Allow removal even after the vacancy closes.
+    const removed = await Profile.updateOne(
+      { ...student, savedJobs: id },
+      { $pull: { savedJobs: id } }
+    );
+    if (removed.matchedCount) return res.json({ saved: false });
+
+    const result = await withOpenJob(id, (session) =>
+      Profile.updateOne(student, { $addToSet: { savedJobs: id } }, { session })
+    );
+    if (!result) return res.status(404).json({ message: "This job is not available" });
+    if (!result.matchedCount) return res.status(404).json({ message: "Student profile not found" });
+    return res.json({ saved: true });
   } catch {
-    res.status(400).json({ message: "Could not update saved jobs" });
+    return res.status(500).json({ message: "Could not update saved jobs" });
   }
 });
 

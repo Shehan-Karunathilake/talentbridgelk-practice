@@ -1,3 +1,4 @@
+import { deleteJob } from "../utils/jobWrites.js";
 import { Router } from "express";
 import { ownedCvPath, signCv } from "../utils/cvStorage.js";
 import Job from "../models/Job.js";
@@ -73,17 +74,7 @@ router.get("/applications/:id/cv", requireRole("employer"), async (req, res) => 
 });
 
 // තමන්ගේ job එකක් මකන්න (applications සමඟ)
-router.delete("/jobs/:id", async (req, res) => {
-  try {
-    const job = await Job.findOneAndDelete({ _id: req.params.id, postedBy: req.user.id });
-    if (!job) return res.status(404).json({ message: "Job not found" });
-
-    await Application.deleteMany({ job: job._id });
-    res.json({ message: "Job deleted" });
-  } catch {
-    res.status(400).json({ message: "Invalid job id" });
-  }
-});
+router.delete("/jobs/:id", (req, res) => deleteJob(req, res, "owner"));
 
 // Status වෙනස් කිරීම (shortlist / reject)
 router.patch("/applications/:id/status", async (req, res) => {
