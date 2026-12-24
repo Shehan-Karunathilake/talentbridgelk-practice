@@ -1,0 +1,23 @@
+# Allow only frontend build inputs.
+**
+!package.json
+!package-lock.json
+!index.html
+!vite.config.js
+!nginx.conf
+!src/
+!src/**
+!public/
+!public/**
+
+# Exclude sensitive files even inside allowed directories.
+**/.env
+**/.env.*
+**/.npmrc
+**/*.key
+**/*.pem
+**/*.p12
+**/*.pfx
+**/*.log
+**/node_modules
+**/node_modules/**
