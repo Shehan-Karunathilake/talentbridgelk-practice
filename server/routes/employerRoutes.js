@@ -11,24 +11,61 @@ const router = Router();
 // මෙම file එකේ සියලු routes වලට login + role පරීක්ෂාව
 router.use(requireAuth, requireRole("employer", "admin"));
 
-// Job එකක් post කිරීම
+function jobFields(body, partial = false) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return null;
+  const fields = {};
+  for (const key of Object.keys(body)) {
+    const value = body[key];
+    if (["title", "company", "location"].includes(key)) {
+      if (typeof value !== "string" || !value.trim()) return null;
+      fields[key] = value.trim();
+    } else if (key === "type" && ["internship", "job", "part-time"].includes(value)) {
+      fields.type = value;
+    } else if (key === "stipend" && Number.isFinite(value) && value >= 0) {
+      fields.stipend = value;
+    } else if (key === "skills" && Array.isArray(value)) {
+      if (value.some(skill => typeof skill !== "string" || !skill.trim())) return null;
+      fields.skills = [...new Set(value.map(skill => skill.trim()))];
+    } else {
+      return null;
+    }
+  }
+  if (!partial && !(fields.title && fields.company && fields.location && fields.type)) return null;
+  return Object.keys(fields).length ? fields : null;
+}
+
 router.post("/jobs", async (req, res) => {
+  const fields = jobFields(req.body);
+  if (!fields) return res.status(400).json({ message: "Check job details, skills and stipend." });
   try {
-    const { title, company, location, type, stipend, skills } = req.body;
-    const job = await Job.create({
-      title,
-      company,
-      location,
-      type,
-      stipend,
-      skills: Array.isArray(skills) ? skills : [],
-      postedBy: req.user.id,
-    });
-    res.status(201).json(job);
-  } catch (error) {
-    res.status(400).json({ message: error.message });
+    const job = await Job.create({ ...fields, postedBy: req.user.id });
+    return res.status(201).json(job);
+  } catch {
+    return res.status(500).json({ message: "Could not post job." });
   }
 });
+
+// Closing is separate from editing. Neither operation can transfer ownership.
+async function changeJob(req, res, close) {
+  const id = req.params.id;
+  if (!/^[a-f0-9]{24}$/i.test(id)) return res.status(400).json({ message: "Invalid job ID" });
+  const fields = close ? { isOpen: false } : jobFields(req.body, true);
+  if (!fields) return res.status(400).json({ message: "Invalid job changes." });
+  try {
+    const job = await Job.findOneAndUpdate(
+      { _id: id, postedBy: req.user.id, isOpen: true },
+      { $set: fields },
+      { returnDocument: "after", runValidators: true }
+    );
+    if (!job) return res.status(404).json({ message: "Open job not found. Refresh your jobs." });
+    return res.json(job);
+  } catch {
+    return res.status(500).json({ message: "Could not update job." });
+  }
+}
+
+router.patch("/jobs/:id", (req, res) => changeJob(req, res, false));
+router.patch("/jobs/:id/close", (req, res) => changeJob(req, res, true));
 
 // මගේ jobs
 router.get("/jobs", async (req, res) => {
@@ -76,31 +113,41 @@ router.get("/applications/:id/cv", requireRole("employer"), async (req, res) => 
 // තමන්ගේ job එකක් මකන්න (applications සමඟ)
 router.delete("/jobs/:id", (req, res) => deleteJob(req, res, "owner"));
 
-// Status වෙනස් කිරීම (shortlist / reject)
+// Existing applicants can still be reviewed after a vacancy closes.
 router.patch("/applications/:id/status", async (req, res) => {
+  const { id } = req.params;
+  const status = req.body?.status;
+  if (!/^[a-f0-9]{24}$/i.test(id) || !["shortlisted", "accepted", "rejected"].includes(status)) {
+    return res.status(400).json({ message: "Invalid application ID or status." });
+  }
   try {
-    const { status } = req.body;
-    const application = await Application.findById(req.params.id).populate("job");
-    if (!application) return res.status(404).json({ message: "Application not found" });
-
-    // ආරක්ෂාව: තමන්ගේ job එකක application එකක් පමණයි
-    if (application.job.postedBy !== req.user.id) {
-      return res.status(403).json({ message: "Not your job" });
+    const current = await Application.findById(id);
+    if (!current) return res.status(404).json({ message: "Application not found" });
+    const job = await Job.findOne({ _id: current.job, postedBy: req.user.id });
+    if (!job) return res.status(404).json({ message: "Application not found" });
+    const allowed = current.status === "pending" ? ["shortlisted", "rejected"]
+      : current.status === "shortlisted" ? ["accepted", "rejected"] : [];
+    if (!allowed.includes(status)) {
+      return res.status(409).json({ message: "Invalid status change. Refresh applicants." });
     }
-
-    application.status = status;
-    await application.save(); // enum validation ස්වයංක්‍රීයව
-
-    // Student ට email (අසාර්ථක වුවත් ප්‍රධාන ක්‍රියාවලිය නොකඩේ)
-    sendEmail(
-      application.studentEmail,
-      `Application update: ${application.job.title}`,
-      `Hi,\n\nYour application for "${application.job.title}" is now: ${status.toUpperCase()}.\n\nTalentBridge LK`
+    // Only one reviewer can change this version of the decision.
+    const updated = await Application.findOneAndUpdate(
+      { _id: id, job: current.job, status: current.status },
+      { $set: { status } },
+      { returnDocument: "after", runValidators: true }
     );
+    if (!updated) return res.status(409).json({ message: "Application changed. Refresh applicants." });
 
-    res.json(application);
-  } catch (error) {
-    res.status(400).json({ message: error.message });
+    if (updated.studentEmail) {
+      void Promise.resolve().then(() => sendEmail(
+        updated.studentEmail,
+        `Application update: ${job.title}`,
+        `Your application for "${job.title}" is now ${status.toUpperCase()}.\n\nTalentBridge LK`
+      )).catch(() => console.warn("Application notification failed"));
+    }
+    return res.json(updated);
+  } catch {
+    return res.status(500).json({ message: "Could not update application." });
   }
 });
 

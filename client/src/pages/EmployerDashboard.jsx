@@ -18,6 +18,8 @@ const selectClass = "w-full px-4 py-2.5 rounded-lg bg-surface-2 border border-bo
 
 function EmployerDashboard() {
   useTitle("Employer Dashboard");
+  const [editing, setEditing] = useState(null);
+  const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState("jobs");
   const [jobs, setJobs] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -43,52 +45,93 @@ function EmployerDashboard() {
 
   const handleChange = (e) => setForm((c) => ({ ...c, [e.target.name]: e.target.value }));
 
+  const editJob = (job) => {
+    setEditing(job._id);
+    setForm({
+      title: job.title, company: job.company, location: job.location ?? "",
+      type: job.type, stipend: job.stipend ?? "", skills: (job.skills ?? []).join(", "),
+    });
+    setTab("post");
+  };
+
+  const closeJob = async (job) => {
+    if (busy || !window.confirm("Close this job? Existing applications stay available for review. This cannot be reopened here.")) return;
+    setBusy(true);
+    try {
+      const closed = await apiFetch("/api/employer/jobs/" + job._id + "/close", { method: "PATCH" });
+      setJobs(items => items.map(item => item._id === job._id ? closed : item));
+      if (selectedJob?._id === job._id) setSelectedJob(closed);
+      toast.success("Job closed");
+    } catch (err) {
+      toast.error(err.message || "Could not close job");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (busy) return;
+    setBusy(true);
     try {
-      await apiFetch("/api/employer/jobs", {
-        method: "POST",
+      const result = await apiFetch(editing ? "/api/employer/jobs/" + editing : "/api/employer/jobs", {
+        method: editing ? "PATCH" : "POST",
         body: JSON.stringify({
           ...form,
-          stipend: form.stipend ? Number(form.stipend) : undefined,
+          stipend: form.stipend === "" ? (editing ? 0 : undefined) : Number(form.stipend),
           skills: form.skills.split(",").map((s) => s.trim()).filter(Boolean),
         }),
       });
       setForm(emptyForm);
-      toast.success("Job posted!");
+      if (editing && selectedJob?._id === editing) setSelectedJob(result);
+      setEditing(null);
+      toast.success(editing ? "Job updated" : "Job posted!");
       setRefresh((n) => n + 1);
       setTab("jobs");
     } catch (err) {
-      toast.error(err.message || "Unable to post job");
+      toast.error(err.message || "Unable to save job");
+    } finally {
+      setBusy(false);
     }
   };
 
   const viewApplicants = async (job) => {
+    if (busy) return;
+    setBusy(true);
     try {
+      const data = await apiFetch(`/api/employer/jobs/${job._id}/applications`);
       setSelectedJob(job);
       setStatusFilter("all");
-      setApplications(await apiFetch(`/api/employer/jobs/${job._id}/applications`));
+      setApplications(data);
       setTab("applicants");
     } catch (err) {
       toast.error(err.message);
+    } finally {
+      setBusy(false);
     }
   };
 
   const updateStatus = async (appId, status) => {
+    if (busy) return;
+    if (status !== "shortlisted" && !window.confirm("Mark as " + status + "? This decision is final.")) return;
+    setBusy(true);
     try {
-      await apiFetch(`/api/employer/applications/${appId}/status`, {
+      const updated = await apiFetch(`/api/employer/applications/${appId}/status`, {
         method: "PATCH",
         body: JSON.stringify({ status }),
       });
       toast.success(`Marked as ${status}`);
-      setApplications(await apiFetch(`/api/employer/jobs/${selectedJob._id}/applications`));
+      setApplications(items => items.map(item => item._id === appId ? updated : item));
     } catch (err) {
       toast.error(err.message);
+    } finally {
+      setBusy(false);
     }
   };
 
   const deleteJob = async (id) => {
-    if (!window.confirm("Permanently delete this job and all its applications? It will also disappear from students’ saved jobs. This cannot be undone.")) return;
+    if (busy || !window.confirm("Permanently delete this job and all its applications? It will also disappear from students’ saved jobs. This cannot be undone.")) return;
+    setBusy(true);
     try {
       await apiFetch(`/api/employer/jobs/${id}`, { method: "DELETE" });
       if (selectedJob?._id === id) {
@@ -99,6 +142,8 @@ function EmployerDashboard() {
       setRefresh((n) => n + 1);
     } catch (err) {
       toast.error(err.message);
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -109,7 +154,7 @@ function EmployerDashboard() {
 
   const tabs = [
     { id: "jobs", label: "My jobs", count: jobs.length },
-    { id: "post", label: "Post a job" },
+    { id: "post", label: editing ? "Edit job" : "Post a job" },
     { id: "applicants", label: "Applicants", count: selectedJob ? applications.length : undefined },
   ];
 
@@ -120,14 +165,22 @@ function EmployerDashboard() {
         <p className="text-muted">Post jobs and manage applicants.</p>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
         <StatCard icon={Briefcase} label="Jobs posted" value={jobs.length} />
         <StatCard icon={Clock} label="Pending (selected job)" value={count("pending")} color="text-warning" />
         <StatCard icon={CheckCircle2} label="Shortlisted" value={count("shortlisted")} color="text-success" />
+        <StatCard icon={CheckCircle2} label="Accepted" value={count("accepted")} color="text-info" />
         <StatCard icon={XCircle} label="Rejected" value={count("rejected")} color="text-danger" />
       </div>
 
-      <Tabs tabs={tabs} active={tab} onChange={setTab} />
+      <Tabs tabs={tabs} active={tab} onChange={(next) => {
+        if (busy) return;
+        if (editing && next !== "post") {
+          setEditing(null);
+          setForm(emptyForm);
+        }
+        setTab(next);
+      }} />
 
       {tab === "jobs" && (
         <div className="space-y-3">
@@ -146,14 +199,19 @@ function EmployerDashboard() {
                   <p className="text-sm text-muted">{job.company} • {job.location}</p>
                   <div className="flex gap-2 mt-2">
                     <Badge tone="brand">{job.type}</Badge>
+                    <Badge tone={job.isOpen ? "success" : "neutral"}>{job.isOpen ? "Open" : "Closed"}</Badge>
                     <Badge>{job.stipend ? `Rs. ${job.stipend.toLocaleString()}` : "No stipend"}</Badge>
                   </div>
                 </div>
-                <div className="flex gap-2">
-                  <Button size="sm" onClick={() => viewApplicants(job)}>
+                <div className="flex flex-wrap gap-2">
+                  {job.isOpen && <>
+                    <Button disabled={busy} size="sm" variant="secondary" onClick={() => editJob(job)}>Edit</Button>
+                    <Button disabled={busy} size="sm" variant="secondary" onClick={() => closeJob(job)}>Close</Button>
+                  </>}
+                  <Button disabled={busy} size="sm" onClick={() => viewApplicants(job)}>
                     <Users size={16} /> Applicants
                   </Button>
-                  <Button size="sm" variant="danger" onClick={() => deleteJob(job._id)}>
+                  <Button size="sm" variant="danger" disabled={busy} onClick={() => deleteJob(job._id)}>
                     <Trash2 size={16} /> Delete
                   </Button>
                 </div>
@@ -178,10 +236,15 @@ function EmployerDashboard() {
                   <option value="part-time">Part-time</option>
                 </select>
               </div>
-              <Input id="stipend" name="stipend" label="Stipend (Rs.)" type="number" value={form.stipend} onChange={handleChange} />
+              <Input id="stipend" name="stipend" label="Stipend (Rs.)" type="number" min="0" step="any" value={form.stipend} onChange={handleChange} />
               <Input id="skills" name="skills" label="Skills (comma separated)" placeholder="React, HTML, CSS" value={form.skills} onChange={handleChange} />
             </div>
-            <Button>Post job</Button>
+            <Button disabled={busy}>{busy ? "Saving..." : editing ? "Save changes" : "Post job"}</Button>
+            {editing && <Button type="button" disabled={busy} variant="ghost" onClick={() => {
+              setEditing(null);
+              setForm(emptyForm);
+              setTab("jobs");
+            }}>Cancel</Button>}
           </form>
         </Card>
       )}
@@ -202,6 +265,7 @@ function EmployerDashboard() {
                 <option value="all">All statuses</option>
                 <option value="pending">Pending</option>
                 <option value="shortlisted">Shortlisted</option>
+                <option value="accepted">Accepted</option>
                 <option value="rejected">Rejected</option>
               </select>
             </div>
@@ -228,12 +292,15 @@ function EmployerDashboard() {
                   </div>
                 </div>
                 <div className="flex gap-2">
-                  <Button size="sm" variant="success" onClick={() => updateStatus(app._id, "shortlisted")}>
-                    Shortlist
-                  </Button>
-                  <Button size="sm" variant="danger" onClick={() => updateStatus(app._id, "rejected")}>
-                    Reject
-                  </Button>
+                  {app.status === "pending" && (
+                    <Button disabled={busy} size="sm" variant="success" onClick={() => updateStatus(app._id, "shortlisted")}>Shortlist</Button>
+                  )}
+                  {app.status === "shortlisted" && (
+                    <Button disabled={busy} size="sm" variant="success" onClick={() => updateStatus(app._id, "accepted")}>Accept</Button>
+                  )}
+                  {["pending", "shortlisted"].includes(app.status) && (
+                    <Button disabled={busy} size="sm" variant="danger" onClick={() => updateStatus(app._id, "rejected")}>Reject</Button>
+                  )}
                 </div>
               </Card>
             ))}

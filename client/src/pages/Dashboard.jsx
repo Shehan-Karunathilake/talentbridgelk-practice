@@ -37,6 +37,7 @@ function Dashboard() {
     { label: "Total applied", value: applications.length, icon: FileText, color: "text-brand-400" },
     { label: "Pending", value: count("pending"), icon: Clock, color: "text-warning" },
     { label: "Shortlisted", value: count("shortlisted"), icon: CheckCircle2, color: "text-success" },
+    { label: "Accepted", value: count("accepted"), icon: CheckCircle2, color: "text-info" },
     { label: "Rejected", value: count("rejected"), icon: XCircle, color: "text-danger" },
   ];
 
@@ -45,7 +46,7 @@ function Dashboard() {
       <h1 className="text-3xl font-bold">My Applications</h1>
       <p className="text-muted mt-1 mb-6">Track every application in one place.</p>
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-8">
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-8">
         {stats.map(({ label, value, icon: Icon, color }) => (
           <Card key={label} className="!p-4">
             <Icon size={20} className={color} />

@@ -106,7 +106,7 @@ function JobDetailsContent({ id, auth }) {
   };
 
   const toggleSave = async () => {
-    if (!isStudent || status.saved !== "ready" || saving) return;
+    if ((!job?.isOpen && !saved) || !isStudent || status.saved !== "ready" || saving) return;
     try {
       setSaving(true);
       const res = await apiFetch(`/api/profile/saved/${id}`, { method: "POST" });
@@ -232,12 +232,12 @@ function JobDetailsContent({ id, auth }) {
               <Button size="lg" onClick={handleApply} disabled={!job.isOpen || applied || applying || saving || status.applications !== "ready"}>
                 {applied ? "Applied ✔" : applying ? "Applying..." : !job.isOpen ? "Job closed" : status.applications !== "ready" ? "Checking application..." : "Apply Now"}
               </Button>
-              <Button size="lg" variant="secondary" onClick={toggleSave} disabled={saving || applying || status.saved !== "ready"}>
+              <Button size="lg" variant="secondary" onClick={toggleSave} disabled={(!job.isOpen && !saved) || saving || applying || status.saved !== "ready"}>
                 <Heart size={18} className={saved ? "fill-brand-400 text-brand-400" : ""} />
                 {saving ? "Saving..." : status.saved !== "ready" ? "Checking saved status..." : saved ? "Saved" : "Save"}
               </Button>
             </div>
-            <p className="text-xs text-muted">A CV is required before applying. <Link to="/profile" className="text-brand-400 hover:underline">My Profile</Link></p>
+            {job.isOpen && !applied && status.applications === "ready" && <p className="text-xs text-muted">A CV is required before applying. <Link to="/profile" className="text-brand-400 hover:underline">My Profile</Link></p>}
           </>
         )}
       </div>
