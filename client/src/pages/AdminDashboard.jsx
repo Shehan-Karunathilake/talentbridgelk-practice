@@ -39,7 +39,7 @@ function AdminDashboard() {
   }, [refresh]);
 
   const deleteJob = async (id) => {
-    if (!window.confirm("Delete this job?")) return;
+    if (!window.confirm("Permanently delete this job and all its applications? It will also disappear from students’ saved jobs. This cannot be undone.")) return;
     try {
       await apiFetch(`/api/admin/jobs/${id}`, { method: "DELETE" });
       toast.success("Job deleted");

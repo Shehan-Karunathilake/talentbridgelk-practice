@@ -88,7 +88,7 @@ function EmployerDashboard() {
   };
 
   const deleteJob = async (id) => {
-    if (!window.confirm("Delete this job and its applications?")) return;
+    if (!window.confirm("Permanently delete this job and all its applications? It will also disappear from students’ saved jobs. This cannot be undone.")) return;
     try {
       await apiFetch(`/api/employer/jobs/${id}`, { method: "DELETE" });
       if (selectedJob?._id === id) {
