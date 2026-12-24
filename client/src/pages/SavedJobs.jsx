@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
 import { Heart } from "lucide-react";
 import { apiFetch } from "../lib/api";
+import { readWithDeadline } from "../lib/remoteData";
 import { useAuth } from "../context/useAuth";
 import { useTitle } from "../lib/useTitle";
 import JobCard from "../components/JobCard";
@@ -23,7 +23,7 @@ function SavedJobsContent() {
 
   useEffect(() => {
     const controller = new AbortController();
-    apiFetch("/api/profile/saved", { signal: controller.signal })
+    readWithDeadline(signal => apiFetch("/api/profile/saved", { signal }), controller.signal)
       .then((data) => {
         if (controller.signal.aborted) return;
         if (!Array.isArray(data)) throw new Error("Invalid saved jobs response");
@@ -70,7 +70,7 @@ function SavedJobsContent() {
           icon={Heart}
           title="Nothing saved yet"
           text="Tap the heart on a job to save it."
-          action={<Link to="/jobs"><Button>Browse jobs</Button></Link>}
+          action={<Button to="/jobs">Browse jobs</Button>}
         />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

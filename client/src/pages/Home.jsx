@@ -7,7 +7,7 @@ import Card from "../components/ui/Card";
 const trending = ["DevOps Engineer", "Data Analyst", "Machine Learning", "Frontend Developer"];
 
 const features = [
-  { icon: Search, title: "Smart search", text: "Filter internships and jobs by type, location and skills." },
+  { icon: Search, title: "Smart search", text: "Filter internships and jobs by title, type and location." },
   { icon: Map, title: "Career roadmap", text: "See which skills you are missing and where to learn them." },
   { icon: ClipboardCheck, title: "Track applications", text: "Follow every application from pending to shortlisted." },
 ];
@@ -42,12 +42,13 @@ function Home() {
           Search for better internships and jobs, and learn exactly what you need to qualify.
         </p>
 
-        <form onSubmit={handleSearch} className="flex gap-3 max-w-xl mx-auto mt-8">
+        <form onSubmit={handleSearch} className="flex flex-col sm:flex-row gap-3 max-w-xl mx-auto mt-8">
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="find any job or intern you want"
-            className="flex-1 px-5 py-3 rounded-lg bg-surface-2 border border-border text-text placeholder:text-muted/70 focus:border-brand-500 focus:outline-none"
+            placeholder="Find a job or internship"
+            aria-label="Search jobs and internships"
+            className="flex-1 min-w-0 px-5 py-3 rounded-lg bg-surface-2 border border-border text-text placeholder:text-muted/70 focus:border-brand-500 focus:outline-none"
           />
           <Button size="lg">
             <Search size={18} /> Search
@@ -104,14 +105,12 @@ function Home() {
 
       {/* CTA */}
       <section className="max-w-4xl mx-auto px-4 py-10">
-        <div className="bg-gradient-to-r from-brand-700 to-brand-500 rounded-2xl p-10 text-center">
+        <div className="bg-gradient-to-r from-brand-700 to-brand-500 rounded-2xl p-6 sm:p-10 text-center">
           <h2 className="text-2xl md:text-3xl font-bold">Ready to start your career journey?</h2>
           <p className="mt-2 text-white/80">Create a free account and find your first opportunity today.</p>
-          <Link to="/login" className="inline-block mt-6">
-            <Button variant="secondary" size="lg">
-              Get started <ArrowRight size={18} />
-            </Button>
-          </Link>
+          <Button to="/login" className="mt-6" variant="secondary" size="lg">
+            Get started <ArrowRight size={18} />
+          </Button>
         </div>
       </section>
     </div>

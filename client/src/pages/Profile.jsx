@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
-import { Upload, FileText } from "lucide-react";
+import { FileText } from "lucide-react";
 import { apiFetch } from "../lib/api";
+import { readWithDeadline } from "../lib/remoteData";
 import { openCv } from "../lib/openCv";
 import { useAuth } from "../context/useAuth";
 import { useTitle } from "../lib/useTitle";
@@ -30,7 +31,7 @@ function ProfileForm({ user }) {
     const controller = new AbortController();
     const load = async () => {
       try {
-        const p = await apiFetch("/api/profile/me", { signal: controller.signal });
+        const p = await readWithDeadline(signal => apiFetch("/api/profile/me", { signal }), controller.signal);
         if (controller.signal.aborted) return;
         if (!p?._id || p.userId !== user.id || p.role !== "student") {
           throw new Error("Student profile not available. Please contact support if this continues.");
@@ -90,7 +91,7 @@ function ProfileForm({ user }) {
     if (!file) return;
 
     if (file.type !== "application/pdf") return toast.error("Only PDF files are allowed");
-    if (file.size > 2 * 1024 * 1024) return toast.error("File must be under 2MB");
+    if (!file.size || file.size > 2 * 1024 * 1024) return toast.error("Choose a non-empty PDF no larger than 2MB");
 
     const toastId = toast.loading("Uploading CV...");
     try {
@@ -145,10 +146,10 @@ function ProfileForm({ user }) {
           </p>
           <p className="text-sm text-muted mb-3">Private CV · PDF only, max 2MB. Required before applying.</p>
 
-          <label className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-surface-2 border border-border cursor-pointer hover:bg-border transition text-sm font-medium">
-            <Upload size={16} /> {uploading ? "Uploading..." : "Choose PDF"}
-            <input type="file" accept="application/pdf" onChange={handleCvUpload} disabled={busy} className="hidden" />
-          </label>
+          <label htmlFor="cv-file" className="block text-sm font-medium mb-2">Choose PDF</label>
+          <input id="cv-file" type="file" accept="application/pdf" onChange={handleCvUpload} disabled={busy}
+            className="block w-full min-w-0 text-sm text-muted file:mr-3 file:px-3 file:py-2 file:rounded-lg file:bg-surface-2 file:text-text file:border file:border-border disabled:opacity-50" />
+          {uploading && <p role="status" className="text-sm text-muted mt-2">Uploading...</p>}
 
           {hasCv && (
             <button type="button" disabled={busy} onClick={() => openCv("/api/profile/me/cv")} className="block mt-3 text-sm text-brand-400 hover:underline">

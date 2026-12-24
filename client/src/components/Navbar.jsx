@@ -72,10 +72,10 @@ function Navbar() {
           Talentbridge<span className="text-brand-400">LK</span>
         </Link>
 
-        {/* Desktop (lg සහ ඉහළ) */}
-        <nav className="hidden lg:flex items-center gap-1">{links}</nav>
+        {/* Desktop (xl සහ ඉහළ) */}
+        <nav className="hidden xl:flex items-center gap-1">{links}</nav>
 
-        <div className="hidden lg:flex items-center gap-3 shrink-0">
+        <div className="hidden xl:flex items-center gap-3 shrink-0">
           {user ? (
             <>
               <span className="text-sm text-muted max-w-[160px] truncate">{user.email}</span>
@@ -84,18 +84,17 @@ function Navbar() {
               </Button>
             </>
           ) : (
-            <Link to="/login">
-              <Button size="sm"><LogIn size={16} /> Sign in</Button>
-            </Link>
+            <Button to="/login" size="sm"><LogIn size={16} /> Sign in</Button>
           )}
         </div>
 
-        {/* Mobile / Tablet toggle (lg ට පහළ) */}
+        {/* Mobile / Tablet toggle (xl ට පහළ) */}
         <button
-          className="lg:hidden p-2 rounded-lg hover:bg-surface-2"
+          className="xl:hidden p-2 rounded-lg hover:bg-surface-2"
           onClick={() => setOpen(!open)}
           aria-label="Toggle menu"
           aria-expanded={open}
+          aria-controls="mobile-navigation"
         >
           {open ? <X /> : <Menu />}
         </button>
@@ -103,7 +102,7 @@ function Navbar() {
 
       {/* Mobile / Tablet menu */}
       {open && (
-        <div className="lg:hidden border-t border-border bg-surface px-4 py-3 flex flex-col gap-1">
+        <nav id="mobile-navigation" aria-label="Mobile navigation" className="xl:hidden max-h-[calc(100dvh-4rem)] overflow-y-auto border-t border-border bg-surface px-4 py-3 flex flex-col gap-1">
           {links}
           <div className="pt-3 mt-2 border-t border-border">
             {user && (
@@ -119,12 +118,10 @@ function Navbar() {
                 <LogOut size={16} /> {signingOut ? "Signing out..." : "Sign out"}
               </Button>
             ) : (
-              <Link to="/login" onClick={close}>
-                <Button className="w-full"><LogIn size={16} /> Sign in</Button>
-              </Link>
+              <Button to="/login" onClick={close} className="w-full"><LogIn size={16} /> Sign in</Button>
             )}
           </div>
-        </div>
+        </nav>
       )}
     </header>
   );

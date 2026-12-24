@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Map, CheckCircle2, ExternalLink, Target } from "lucide-react";
 import { useAuth } from "../context/useAuth";
 import { apiFetch } from "../lib/api";
+import { readWithDeadline } from "../lib/remoteData";
 import { useTitle } from "../lib/useTitle";
 import Card from "../components/ui/Card";
 import Badge from "../components/ui/Badge";
@@ -23,7 +24,7 @@ function RoadmapContent() {
 
   useEffect(() => {
     const controller = new AbortController();
-    apiFetch("/api/roadmap/summary/all", { signal: controller.signal })
+    readWithDeadline(signal => apiFetch("/api/roadmap/summary/all", { signal }), controller.signal)
       .then((result) => {
         if (controller.signal.aborted) return;
         if (!Array.isArray(result?.mySkills) || !Array.isArray(result?.missing)) throw new Error("Invalid roadmap response");
@@ -73,14 +74,14 @@ function RoadmapContent() {
           icon={Target}
           title={totalJobs === 0 ? "No open jobs yet" : "No required skills listed yet"}
           text="Your roadmap will appear when open jobs include skill requirements."
-          action={<Link to="/jobs"><Button>Browse jobs</Button></Link>}
+          action={<Button to="/jobs">Browse jobs</Button>}
         />
       ) : missing.length === 0 ? (
         <EmptyState
           icon={Target}
           title="You match every skill!"
           text="Nothing missing across current jobs. Browse and apply."
-          action={<Link to="/jobs"><Button>Browse jobs</Button></Link>}
+          action={<Button to="/jobs">Browse jobs</Button>}
         />
       ) : (
         <ol className="relative border-l-2 border-border ml-3 space-y-6">

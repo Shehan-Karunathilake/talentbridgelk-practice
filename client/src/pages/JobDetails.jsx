@@ -4,6 +4,8 @@ import toast from "react-hot-toast";
 import { ArrowLeft, MapPin, Banknote, CheckCircle2, BookOpen, Heart } from "lucide-react";
 import { useAuth } from "../context/useAuth";
 import { apiFetch, API } from "../lib/api";
+import { readWithDeadline } from "../lib/remoteData";
+import LoadState from "../components/LoadState";
 import { useTitle } from "../lib/useTitle";
 import Card from "../components/ui/Card";
 import Badge from "../components/ui/Badge";
@@ -23,6 +25,7 @@ function JobDetailsContent({ id, auth }) {
 
   const [job, setJob] = useState(null);
   const [error, setError] = useState(null);
+  const [jobRevision, setJobRevision] = useState(0);
   const [applied, setApplied] = useState(false);
   const [applying, setApplying] = useState(false);
   const [gap, setGap] = useState(null);
@@ -37,20 +40,22 @@ function JobDetailsContent({ id, auth }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch(`${API}/api/jobs/${id}`, { signal: controller.signal })
-      .then(async (res) => {
-        if (!res.ok) throw new Error("Job not found or unavailable");
-        return res.json();
-      })
+    readWithDeadline(async signal => {
+      const res = await fetch(`${API}/api/jobs/${id}`, { signal });
+      if (!res.ok) throw new Error("Job not found or unavailable");
+      const data = await res.json();
+      if (String(data?._id).toLowerCase() !== id.toLowerCase()) throw new Error("Invalid job details");
+      return data;
+    }, controller.signal)
       .then((data) => { if (!controller.signal.aborted) setJob(data); })
       .catch((err) => { if (!controller.signal.aborted) setError(err.message); });
     return () => controller.abort();
-  }, [id]);
+  }, [id, jobRevision]);
 
   useEffect(() => {
     if (!isStudent) return;
     const controller = new AbortController();
-    apiFetch(`/api/roadmap/${id}`, { signal: controller.signal })
+    readWithDeadline(signal => apiFetch(`/api/roadmap/${id}`, { signal }), controller.signal)
       .then((data) => {
         if (controller.signal.aborted) return;
         if (!Array.isArray(data?.matched) || !Array.isArray(data?.missing)) throw new Error("Invalid skill match");
@@ -63,8 +68,7 @@ function JobDetailsContent({ id, auth }) {
   useEffect(() => {
     if (!isStudent) return;
     const controller = new AbortController();
-    const options = { signal: controller.signal };
-    apiFetch("/api/applications/me", options)
+    readWithDeadline(signal => apiFetch("/api/applications/me", { signal }), controller.signal)
       .then((data) => {
         if (controller.signal.aborted) return;
         if (!Array.isArray(data)) throw new Error("Invalid applications response");
@@ -74,7 +78,7 @@ function JobDetailsContent({ id, auth }) {
       .catch(() => {
         if (!controller.signal.aborted) setStatus((s) => ({ ...s, applications: "error" }));
       });
-    apiFetch("/api/profile/saved", options)
+    readWithDeadline(signal => apiFetch("/api/profile/saved", { signal }), controller.signal)
       .then((data) => {
         if (controller.signal.aborted) return;
         if (!Array.isArray(data)) throw new Error("Invalid saved jobs response");
@@ -126,8 +130,11 @@ function JobDetailsContent({ id, auth }) {
     }
   };
 
-  if (error) return <p className="p-8 text-danger">{error}</p>;
-  if (!job) return <p className="p-8 text-muted">Loading...</p>;
+  if (error) return <div className="max-w-3xl mx-auto px-4 py-8">
+    <Link to="/jobs" className="text-brand-400 hover:underline">Back to jobs</Link>
+    <LoadState status="error" label="job details" onRetry={() => { setError(null); setJobRevision(n => n + 1); }} />
+  </div>;
+  if (!job) return <div className="px-4"><LoadState status="loading" label="job details" /></div>;
 
   const matchColor = !gap
     ? ""
@@ -165,8 +172,8 @@ function JobDetailsContent({ id, auth }) {
 
         <h2 className="text-lg font-semibold mt-6 mb-2">Required skills</h2>
         <div className="flex flex-wrap gap-2">
-          {job.skills?.length ? (
-            job.skills.map((s) => <Badge key={s}>{s}</Badge>)
+          {Array.isArray(job.skills) && job.skills.length ? (
+            [...new Set(job.skills.filter(s => typeof s === "string"))].map((s) => <Badge key={s}>{s}</Badge>)
           ) : (
             <span className="text-muted text-sm">No specific skills listed</span>
           )}
@@ -232,8 +239,8 @@ function JobDetailsContent({ id, auth }) {
           <Button size="lg" onClick={() => navigate("/login")}>Sign in to apply or save</Button>
         ) : profileStatus === "missing" ? (
           <Button size="lg" onClick={() => navigate("/login")}>Complete account setup</Button>
-        ) : profileStatus === "error" ? (
-          <Button size="lg" onClick={auth.refreshProfile}>Retry account check</Button>
+        ) : ["error", "expired"].includes(profileStatus) ? (
+          <Button size="lg" onClick={() => navigate("/login")}>Resolve account access</Button>
         ) : !isStudent ? (
           <p className="text-sm text-muted">Only Student / Job seeker accounts can apply or save jobs.</p>
         ) : (

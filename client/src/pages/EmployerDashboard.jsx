@@ -1,7 +1,10 @@
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import toast from "react-hot-toast";
 import { Briefcase, Users, Trash2, FileText, Clock, CheckCircle2, XCircle, Inbox } from "lucide-react";
 import { apiFetch } from "../lib/api";
+import { requireRecords, normalizeJobForm } from "../lib/remoteData";
+import { useRemoteData } from "../lib/useRemoteData";
+import LoadState from "../components/LoadState";
 import { openCv } from "../lib/openCv";
 import { useTitle } from "../lib/useTitle";
 import Card from "../components/ui/Card";
@@ -16,32 +19,26 @@ import { statusTone } from "../components/ui/statusTone";
 const emptyForm = { title: "", company: "", location: "", type: "internship", stipend: "", skills: "" };
 const selectClass = "w-full px-4 py-2.5 rounded-lg bg-surface-2 border border-border text-text";
 
+const loadJobs = async signal => requireRecords(await apiFetch("/api/employer/jobs", { signal }));
+
 function EmployerDashboard() {
   useTitle("Employer Dashboard");
   const [editing, setEditing] = useState(null);
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState("jobs");
-  const [jobs, setJobs] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const jobsRequest = useRemoteData("employer-jobs", loadJobs);
+  const jobs = jobsRequest.data || [];
   const [form, setForm] = useState(emptyForm);
-  const [refresh, setRefresh] = useState(0);
 
   const [selectedJob, setSelectedJob] = useState(null);
-  const [applications, setApplications] = useState([]);
   const [statusFilter, setStatusFilter] = useState("all");
 
-  useEffect(() => {
-    const load = async () => {
-      try {
-        setJobs(await apiFetch("/api/employer/jobs"));
-      } catch (err) {
-        toast.error(err.message || "Unable to load jobs");
-      } finally {
-        setLoading(false);
-      }
-    };
-    load();
-  }, [refresh]);
+  const selectedId = jobs.find(job => job._id === selectedJob?._id)?._id;
+  const loadApplicants = useCallback(async signal =>
+    requireRecords(await apiFetch(`/api/employer/jobs/${selectedId}/applications`, { signal })), [selectedId]);
+  const applicantsRequest = useRemoteData(selectedId, loadApplicants, { enabled: !!selectedId });
+  const applications = applicantsRequest.data || [];
+  const applicantsReady = applicantsRequest.status === "ready";
 
   const handleChange = (e) => setForm((c) => ({ ...c, [e.target.name]: e.target.value }));
 
@@ -49,7 +46,7 @@ function EmployerDashboard() {
     setEditing(job._id);
     setForm({
       title: job.title, company: job.company, location: job.location ?? "",
-      type: job.type, stipend: job.stipend ?? "", skills: (job.skills ?? []).join(", "),
+      type: job.type, stipend: job.stipend ?? "", skills: (Array.isArray(job.skills) ? job.skills : []).join(", "),
     });
     setTab("post");
   };
@@ -59,12 +56,12 @@ function EmployerDashboard() {
     setBusy(true);
     try {
       const closed = await apiFetch("/api/employer/jobs/" + job._id + "/close", { method: "PATCH" });
-      setJobs(items => items.map(item => item._id === job._id ? closed : item));
       if (selectedJob?._id === job._id) setSelectedJob(closed);
       toast.success("Job closed");
-    } catch (err) {
-      toast.error(err.message || "Could not close job");
+    } catch {
+      toast.error("Could not confirm job closure. Refreshing jobs.");
     } finally {
+      jobsRequest.retry();
       setBusy(false);
     }
   };
@@ -72,59 +69,54 @@ function EmployerDashboard() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (busy) return;
+    let payload;
+    try {
+      payload = normalizeJobForm(form, !!editing);
+    } catch (error) {
+      toast.error(error.message);
+      return;
+    }
     setBusy(true);
     try {
       const result = await apiFetch(editing ? "/api/employer/jobs/" + editing : "/api/employer/jobs", {
         method: editing ? "PATCH" : "POST",
-        body: JSON.stringify({
-          ...form,
-          stipend: form.stipend === "" ? (editing ? 0 : undefined) : Number(form.stipend),
-          skills: form.skills.split(",").map((s) => s.trim()).filter(Boolean),
-        }),
+        body: JSON.stringify(payload),
       });
       setForm(emptyForm);
       if (editing && selectedJob?._id === editing) setSelectedJob(result);
       setEditing(null);
       toast.success(editing ? "Job updated" : "Job posted!");
-      setRefresh((n) => n + 1);
+      jobsRequest.retry();
       setTab("jobs");
     } catch (err) {
-      toast.error(err.message || "Unable to save job");
+      toast.error(err.message || "Could not confirm job save. Check My jobs before trying again.");
     } finally {
       setBusy(false);
     }
   };
 
-  const viewApplicants = async (job) => {
+  const viewApplicants = (job) => {
     if (busy) return;
-    setBusy(true);
-    try {
-      const data = await apiFetch(`/api/employer/jobs/${job._id}/applications`);
-      setSelectedJob(job);
-      setStatusFilter("all");
-      setApplications(data);
-      setTab("applicants");
-    } catch (err) {
-      toast.error(err.message);
-    } finally {
-      setBusy(false);
-    }
+    if (selectedId === job._id) applicantsRequest.retry();
+    setSelectedJob(job);
+    setStatusFilter("all");
+    setTab("applicants");
   };
 
   const updateStatus = async (appId, status) => {
-    if (busy) return;
+    if (busy || !applicantsReady) return;
     if (status !== "shortlisted" && !window.confirm("Mark as " + status + "? This decision is final.")) return;
     setBusy(true);
     try {
-      const updated = await apiFetch(`/api/employer/applications/${appId}/status`, {
+      await apiFetch(`/api/employer/applications/${appId}/status`, {
         method: "PATCH",
         body: JSON.stringify({ status }),
       });
       toast.success(`Marked as ${status}`);
-      setApplications(items => items.map(item => item._id === appId ? updated : item));
-    } catch (err) {
-      toast.error(err.message);
+    } catch {
+      toast.error("Could not confirm decision. Refreshing applicants.");
     } finally {
+      applicantsRequest.retry();
       setBusy(false);
     }
   };
@@ -136,26 +128,25 @@ function EmployerDashboard() {
       await apiFetch(`/api/employer/jobs/${id}`, { method: "DELETE" });
       if (selectedJob?._id === id) {
         setSelectedJob(null);
-        setApplications([]);
       }
       toast.success("Job deleted");
-      setRefresh((n) => n + 1);
-    } catch (err) {
-      toast.error(err.message);
+    } catch {
+      toast.error("Could not confirm deletion. Refreshing jobs.");
     } finally {
+      jobsRequest.retry();
       setBusy(false);
     }
   };
 
-  if (loading) return <p className="p-8 text-muted">Loading employer dashboard...</p>;
+  if (jobsRequest.status !== "ready") return <div className="px-4"><LoadState status={jobsRequest.status} label="employer dashboard" onRetry={jobsRequest.retry} /></div>;
 
-  const count = (s) => applications.filter((a) => a.status === s).length;
+  const count = (s) => applicantsReady ? applications.filter(a => a.status === s).length : "—";
   const visibleApps = statusFilter === "all" ? applications : applications.filter((a) => a.status === statusFilter);
 
   const tabs = [
     { id: "jobs", label: "My jobs", count: jobs.length },
     { id: "post", label: editing ? "Edit job" : "Post a job" },
-    { id: "applicants", label: "Applicants", count: selectedJob ? applications.length : undefined },
+    { id: "applicants", label: "Applicants", count: applicantsReady ? applications.length : undefined },
   ];
 
   return (
@@ -194,10 +185,10 @@ function EmployerDashboard() {
           ) : (
             jobs.map((job) => (
               <Card key={job._id} className="flex flex-wrap items-center justify-between gap-4">
-                <div>
+                <div className="min-w-0 break-words">
                   <h3 className="font-semibold text-lg">{job.title}</h3>
                   <p className="text-sm text-muted">{job.company} • {job.location}</p>
-                  <div className="flex gap-2 mt-2">
+                  <div className="flex flex-wrap gap-2 mt-2">
                     <Badge tone="brand">{job.type}</Badge>
                     <Badge tone={job.isOpen ? "success" : "neutral"}>{job.isOpen ? "Open" : "Closed"}</Badge>
                     <Badge>{job.stipend ? `Rs. ${job.stipend.toLocaleString()}` : "No stipend"}</Badge>
@@ -225,21 +216,21 @@ function EmployerDashboard() {
         <Card>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="grid md:grid-cols-2 gap-4">
-              <Input id="title" name="title" label="Job title" required value={form.title} onChange={handleChange} />
-              <Input id="company" name="company" label="Company" required value={form.company} onChange={handleChange} />
-              <Input id="location" name="location" label="Location" required value={form.location} onChange={handleChange} />
+              <Input id="title" name="title" label="Job title" required value={form.title} onChange={handleChange} disabled={busy} />
+              <Input id="company" name="company" label="Company" required value={form.company} onChange={handleChange} disabled={busy} />
+              <Input id="location" name="location" label="Location" required value={form.location} onChange={handleChange} disabled={busy} />
               <div>
                 <label htmlFor="type" className="block text-sm font-medium text-muted mb-1.5">Type</label>
-                <select id="type" name="type" value={form.type} onChange={handleChange} className={selectClass}>
+                <select id="type" name="type" value={form.type} onChange={handleChange} disabled={busy} className={selectClass}>
                   <option value="internship">Internship</option>
                   <option value="job">Job</option>
                   <option value="part-time">Part-time</option>
                 </select>
               </div>
-              <Input id="stipend" name="stipend" label="Stipend (Rs.)" type="number" min="0" step="any" value={form.stipend} onChange={handleChange} />
-              <Input id="skills" name="skills" label="Skills (comma separated)" placeholder="React, HTML, CSS" value={form.skills} onChange={handleChange} />
+              <Input id="stipend" name="stipend" label="Stipend (Rs.)" type="number" min="0" step="any" value={form.stipend} onChange={handleChange} disabled={busy} />
+              <Input id="skills" name="skills" label="Skills (comma separated)" placeholder="React, HTML, CSS" value={form.skills} onChange={handleChange} disabled={busy} />
             </div>
-            <Button disabled={busy}>{busy ? "Saving..." : editing ? "Save changes" : "Post job"}</Button>
+            <Button type="submit" disabled={busy}>{busy ? "Saving..." : editing ? "Save changes" : "Post job"}</Button>
             {editing && <Button type="button" disabled={busy} variant="ghost" onClick={() => {
               setEditing(null);
               setForm(emptyForm);
@@ -250,12 +241,14 @@ function EmployerDashboard() {
       )}
 
       {tab === "applicants" &&
-        (!selectedJob ? (
+        (!selectedId ? (
           <EmptyState icon={Inbox} title="Select a job" text="Choose a job from 'My jobs' to see its applicants." />
+        ) : !applicantsReady ? (
+          <LoadState status={applicantsRequest.status} label="applicants" onRetry={applicantsRequest.retry} />
         ) : (
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-xl font-bold">Applicants for {selectedJob.title}</h2>
+              <h2 className="text-xl font-bold break-words min-w-0">Applicants for {selectedJob.title}</h2>
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
@@ -276,9 +269,9 @@ function EmployerDashboard() {
 
             {visibleApps.map((app) => (
               <Card key={app._id} className="flex flex-wrap items-center justify-between gap-4">
-                <div>
+                <div className="min-w-0 break-words">
                   <p className="font-semibold">{app.studentEmail}</p>
-                  <div className="flex items-center gap-3 mt-1">
+                  <div className="flex flex-wrap items-center gap-3 mt-1">
                     <Badge tone={statusTone[app.status]}>{app.status}</Badge>
                     {app.resumeLink && (
                       <button
@@ -291,7 +284,7 @@ function EmployerDashboard() {
                     )}
                   </div>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   {app.status === "pending" && (
                     <Button disabled={busy} size="sm" variant="success" onClick={() => updateStatus(app._id, "shortlisted")}>Shortlist</Button>
                   )}
