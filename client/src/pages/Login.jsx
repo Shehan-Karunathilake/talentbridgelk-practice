@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Navigate } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
+import { destinationForRole } from "../lib/sessionLifecycle";
 import toast from "react-hot-toast";
 import { supabase } from "../lib/supabase";
 import { apiFetch } from "../lib/api";
@@ -11,7 +12,8 @@ import Input from "../components/ui/Input";
 
 function Login() {
   useTitle("Sign in");
-  const { user, role, loading, profileStatus, profileError, refreshProfile } = useAuth();
+  const { user, role, loading, profileStatus, profileError, refreshProfile, signOut: endSession, signingOut } = useAuth();
+  const { state } = useLocation();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [accountRole, setAccountRole] = useState("student");
@@ -65,8 +67,7 @@ function Login() {
 
   async function signOut() {
     try {
-      const { error } = await supabase.auth.signOut();
-      if (error) throw error;
+      if (!(await endSession())) return;
       setPassword("");
       setIsRegister(false);
       setAccountRole("student");
@@ -77,7 +78,7 @@ function Login() {
   }
 
   if (user && profileStatus === "ready" && !busy) {
-    const destination = role === "admin" ? "/admin" : role === "employer" ? "/employer" : "/jobs";
+    const destination = destinationForRole(role, state?.from);
     return <Navigate to={destination} replace />;
   }
 
@@ -86,12 +87,12 @@ function Login() {
       <Card className="p-8">
         {loading ? (
           <p className="text-muted" role="status">Checking your account...</p>
-        ) : user && profileStatus === "error" ? (
+        ) : ["error", "expired"].includes(profileStatus) ? (
           <div className="space-y-4">
-            <h1 className="text-2xl font-bold">Could not load your account</h1>
+            <h1 className="text-2xl font-bold">{profileStatus === "expired" ? "Session expired" : "Could not load your account"}</h1>
             <p className="text-danger text-sm" role="alert">{profileError}</p>
-            <Button type="button" className="w-full" onClick={refreshProfile}>Try again</Button>
-            <Button type="button" variant="secondary" className="w-full" onClick={signOut}>Sign out</Button>
+            <Button type="button" className="w-full" disabled={signingOut} onClick={refreshProfile}>Try again</Button>
+            {user && <Button type="button" variant="secondary" className="w-full" disabled={signingOut} onClick={signOut}>{signingOut ? "Signing out..." : "Sign out"}</Button>}
           </div>
         ) : user && profileStatus === "missing" ? (
           <>
@@ -116,7 +117,7 @@ function Login() {
               <Button type="submit" className="w-full" disabled={busy}>
                 {busy ? "Completing setup..." : "Complete setup"}
               </Button>
-              <Button type="button" variant="secondary" className="w-full" disabled={busy} onClick={signOut}>Sign out</Button>
+              <Button type="button" variant="secondary" className="w-full" disabled={busy || signingOut} onClick={signOut}>{signingOut ? "Signing out..." : "Sign out"}</Button>
             </form>
           </>
         ) : user ? (

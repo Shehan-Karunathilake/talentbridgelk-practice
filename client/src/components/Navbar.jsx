@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { Link, NavLink } from "react-router-dom";
+import { Link, NavLink, useNavigate } from "react-router-dom";
 import { Briefcase, Menu, X, LogOut, LogIn } from "lucide-react";
 import { useAuth } from "../context/useAuth";
-import { supabase } from "../lib/supabase";
+import toast from "react-hot-toast";
 import Button from "./ui/Button";
 
 const linkClass = ({ isActive }) =>
@@ -13,9 +13,19 @@ const linkClass = ({ isActive }) =>
   }`;
 
 function Navbar() {
-  const { user, role, profileStatus } = useAuth();
+  const { user, role, profileStatus, signOut, signingOut } = useAuth();
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
+  async function handleSignOut() {
+    try {
+      if (!(await signOut())) return;
+      close();
+      navigate("/login", { replace: true });
+    } catch {
+      toast.error("Could not sign out. Try again.");
+    }
+  }
 
   const links = (
     <>
@@ -24,7 +34,7 @@ function Navbar() {
       <NavLink to="/about" className={linkClass} onClick={close}>About</NavLink>
       <NavLink to="/faq" className={linkClass} onClick={close}>FAQ</NavLink>
 
-      {user && ["missing", "error"].includes(profileStatus) && (
+      {user && ["missing", "error", "expired"].includes(profileStatus) && (
         <NavLink to="/login" className={linkClass} onClick={close}>
           {profileStatus === "missing" ? "Complete setup" : "Retry account"}
         </NavLink>
@@ -69,8 +79,8 @@ function Navbar() {
           {user ? (
             <>
               <span className="text-sm text-muted max-w-[160px] truncate">{user.email}</span>
-              <Button variant="secondary" size="sm" onClick={() => supabase.auth.signOut()}>
-                <LogOut size={16} /> Sign out
+              <Button variant="secondary" size="sm" disabled={signingOut} onClick={handleSignOut}>
+                <LogOut size={16} /> {signingOut ? "Signing out..." : "Sign out"}
               </Button>
             </>
           ) : (
@@ -103,12 +113,10 @@ function Navbar() {
               <Button
                 variant="secondary"
                 className="w-full"
-                onClick={() => {
-                  supabase.auth.signOut();
-                  close();
-                }}
+                disabled={signingOut}
+                onClick={handleSignOut}
               >
-                <LogOut size={16} /> Sign out
+                <LogOut size={16} /> {signingOut ? "Signing out..." : "Sign out"}
               </Button>
             ) : (
               <Link to="/login" onClick={close}>
