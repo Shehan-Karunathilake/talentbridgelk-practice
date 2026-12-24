@@ -142,8 +142,13 @@ router.get("/me/cv", requireAuth, requireRole("student"), async (req, res) => {
 // Existing saved-job functionality; no implicit profile creation.
 router.get("/saved", requireAuth, requireRole("student"), async (req, res) => {
   try {
-    const profile = await Profile.findOne({ userId: req.user.id }).populate("savedJobs");
-    res.json(profile?.savedJobs || []);
+    const profile = await Profile.findOne({ userId: req.user.id, role: "student" }).populate("savedJobs");
+    if (!profile) return res.status(404).json({ message: "Student profile not found" });
+    const jobs = new Map();
+    for (const job of profile.savedJobs || []) {
+      if (job?._id) jobs.set(String(job._id), job);
+    }
+    res.json([...jobs.values()]);
   } catch {
     res.status(500).json({ message: "Could not load saved jobs" });
   }
@@ -171,6 +176,29 @@ router.post("/saved/:jobId", requireAuth, requireRole("student"), async (req, re
     return res.json({ saved: true });
   } catch {
     return res.status(500).json({ message: "Could not update saved jobs" });
+  }
+});
+
+// Explicit desired state: a retry must not accidentally undo the original action.
+router.put("/saved/:jobId", requireAuth, requireRole("student"), async (req, res) => {
+  const id = req.params.jobId;
+  if (typeof id !== "string" || !/^[a-f0-9]{24}$/i.test(id)) {
+    return res.status(400).json({ message: "Invalid job ID" });
+  }
+  if (typeof req.body?.saved !== "boolean") {
+    return res.status(400).json({ message: "Provide a boolean saved state" });
+  }
+  const student = { userId: req.user.id, role: "student" };
+  try {
+    const result = req.body.saved
+      ? await withOpenJob(id, (session) =>
+          Profile.updateOne(student, { $addToSet: { savedJobs: id } }, { session }))
+      : await Profile.updateOne(student, { $pull: { savedJobs: id } });
+    if (!result) return res.status(404).json({ message: "This job is not available" });
+    if (!result.matchedCount) return res.status(404).json({ message: "Student profile not found" });
+    res.json({ saved: req.body.saved });
+  } catch {
+    res.status(503).json({ message: "Could not update saved jobs. Try again." });
   }
 });
 

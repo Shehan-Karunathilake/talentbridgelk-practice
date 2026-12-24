@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Map, CheckCircle2, ExternalLink, Target } from "lucide-react";
+import { useAuth } from "../context/useAuth";
 import { apiFetch } from "../lib/api";
 import { useTitle } from "../lib/useTitle";
 import Card from "../components/ui/Card";
@@ -9,20 +10,36 @@ import Button from "../components/ui/Button";
 import EmptyState from "../components/EmptyState";
 
 function Roadmap() {
+  const { user } = useAuth();
+  return <RoadmapContent key={user?.id || "guest"} />;
+}
+
+function RoadmapContent() {
   useTitle("Career Roadmap");
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
 
-  useEffect(() => {
-    apiFetch("/api/roadmap/summary/all")
-      .then(setData)
-      .catch((err) => setError(err.message));
-  }, []);
+  const [revision, setRevision] = useState(0);
 
-  if (error) return <p className="p-8 text-danger">{error}</p>;
+  useEffect(() => {
+    const controller = new AbortController();
+    apiFetch("/api/roadmap/summary/all", { signal: controller.signal })
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        if (!Array.isArray(result?.mySkills) || !Array.isArray(result?.missing)) throw new Error("Invalid roadmap response");
+        setData(result);
+      })
+      .catch(() => { if (!controller.signal.aborted) setError("Could not load your roadmap."); });
+    return () => controller.abort();
+  }, [revision]);
+
+  if (error) return <div className="p-8 flex flex-wrap items-center gap-3" role="alert">
+    <p className="text-danger">{error}</p>
+    <Button onClick={() => { setError(null); setRevision(n => n + 1); }}>Try again</Button>
+  </div>;
   if (!data) return <p className="p-8 text-muted">Loading your roadmap...</p>;
 
-  const { mySkills, missing, totalJobs } = data;
+  const { mySkills, missing, totalJobs, jobsWithSkills } = data;
 
   return (
     <div className="max-w-3xl mx-auto px-4 py-8">
@@ -51,7 +68,14 @@ function Roadmap() {
         )}
       </Card>
 
-      {missing.length === 0 ? (
+      {totalJobs === 0 || jobsWithSkills === 0 ? (
+        <EmptyState
+          icon={Target}
+          title={totalJobs === 0 ? "No open jobs yet" : "No required skills listed yet"}
+          text="Your roadmap will appear when open jobs include skill requirements."
+          action={<Link to="/jobs"><Button>Browse jobs</Button></Link>}
+        />
+      ) : missing.length === 0 ? (
         <EmptyState
           icon={Target}
           title="You match every skill!"

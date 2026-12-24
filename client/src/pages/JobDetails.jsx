@@ -26,6 +26,8 @@ function JobDetailsContent({ id, auth }) {
   const [applied, setApplied] = useState(false);
   const [applying, setApplying] = useState(false);
   const [gap, setGap] = useState(null);
+  const [gapError, setGapError] = useState(false);
+  const [gapRevision, setGapRevision] = useState(0);
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState({ applications: "loading", saved: "loading" });
@@ -49,10 +51,14 @@ function JobDetailsContent({ id, auth }) {
     if (!isStudent) return;
     const controller = new AbortController();
     apiFetch(`/api/roadmap/${id}`, { signal: controller.signal })
-      .then((data) => { if (!controller.signal.aborted) setGap(data); })
-      .catch(() => { if (!controller.signal.aborted) setGap(null); });
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        if (!Array.isArray(data?.matched) || !Array.isArray(data?.missing)) throw new Error("Invalid skill match");
+        setGap(data);
+      })
+      .catch(() => { if (!controller.signal.aborted) setGapError(true); });
     return () => controller.abort();
-  }, [id, isStudent]);
+  }, [id, isStudent, gapRevision]);
 
   useEffect(() => {
     if (!isStudent) return;
@@ -109,7 +115,7 @@ function JobDetailsContent({ id, auth }) {
     if ((!job?.isOpen && !saved) || !isStudent || status.saved !== "ready" || saving) return;
     try {
       setSaving(true);
-      const res = await apiFetch(`/api/profile/saved/${id}`, { method: "POST" });
+      const res = await apiFetch(`/api/profile/saved/${id}`, { method: "PUT", body: JSON.stringify({ saved: !saved }) });
       setSaved(res.saved);
       toast.success(res.saved ? "Job saved" : "Removed from saved");
     } catch (err) {
@@ -167,16 +173,27 @@ function JobDetailsContent({ id, auth }) {
         </div>
       </Card>
 
+      {isStudent && !gap && (
+        <Card className="mt-5">
+          {gapError ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <p role="alert" className="text-sm text-danger">Could not load your skill match.</p>
+              <Button size="sm" variant="secondary" onClick={() => { setGapError(false); setGapRevision(n => n + 1); }}>Try again</Button>
+            </div>
+          ) : <p className="text-sm text-muted">Calculating your skill match...</p>}
+        </Card>
+      )}
+
       {gap && (
         <Card className="mt-5">
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-semibold">Your skill match</h2>
-            <span className="text-2xl font-bold">{gap.matchPercent}%</span>
+            <span className="text-2xl font-bold">{gap.matchPercent === null ? "N/A" : `${gap.matchPercent}%`}</span>
           </div>
 
-          <div className="w-full bg-surface-2 rounded-full h-2.5 mt-3">
+          {gap.matchPercent === null ? <p className="mt-3 text-sm text-muted">No required skills listed for this job.</p> : <div className="w-full bg-surface-2 rounded-full h-2.5 mt-3">
             <div className={`${matchColor} h-2.5 rounded-full transition-all`} style={{ width: `${gap.matchPercent}%` }} />
-          </div>
+          </div>}
 
           {gap.matched.length > 0 && (
             <p className="mt-4 text-sm flex items-start gap-2 text-success">

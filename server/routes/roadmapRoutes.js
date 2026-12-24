@@ -1,78 +1,79 @@
 import { Router } from "express";
 import Job from "../models/Job.js";
 import Profile from "../models/Profile.js";
-import { requireAuth } from "../middleware/auth.js";
+import { requireAuth, requireRole } from "../middleware/auth.js";
 import { learningResources } from "../data/roadmap.js";
 
 const router = Router();
 
-// සියලු jobs අනුව: ඔබට නැති skills (ඉල්ලුම අනුව පිළිවෙළට)
-// වැදගත්: මෙය "/:jobId" route එකට ඉහළින් තිබිය යුතුයි
-router.get("/summary/all", requireAuth, async (req, res) => {
-  try {
-    const profile = await Profile.findOne({ userId: req.user.id });
-    const mine = (profile?.skills || []).map((s) => s.toLowerCase());
+// Preserve the first display spelling, but compare normalized skill names.
+function skillsByKey(skills) {
+  const result = new Map();
+  for (const value of Array.isArray(skills) ? skills : []) {
+    if (typeof value !== "string") continue;
+    const skill = value.trim().replace(/\s+/g, " ");
+    const key = skill.toLowerCase();
+    if (key && !result.has(key)) result.set(key, skill);
+  }
+  return result;
+}
 
+function resourceFor(key) {
+  return Object.hasOwn(learningResources, key) ? learningResources[key] : null;
+}
+
+router.get("/summary/all", requireAuth, requireRole("student"), async (req, res) => {
+  try {
+    const profile = await Profile.findOne({ userId: req.user.id, role: "student" });
+    if (!profile) return res.status(404).json({ message: "Student profile not found" });
+    const mine = skillsByKey(profile.skills);
     const jobs = await Job.find({ isOpen: true });
-    const demand = {}; // skill -> jobs කීයක ඉල්ලනවාද
+    const demand = new Map();
+    let jobsWithSkills = 0;
 
     for (const job of jobs) {
-      for (const skill of job.skills) {
-        const key = skill.toLowerCase();
-        if (!mine.includes(key)) {
-          demand[key] = demand[key] || { skill, count: 0 };
-          demand[key].count += 1;
-        }
+      const required = skillsByKey(job.skills);
+      if (required.size) jobsWithSkills++;
+      for (const [key, skill] of required) {
+        if (mine.has(key)) continue;
+        if (!demand.has(key)) demand.set(key, { skill, jobsRequiring: 0, resource: resourceFor(key) });
+        demand.get(key).jobsRequiring++;
       }
     }
 
-    const missing = Object.entries(demand)
-      .map(([key, v]) => ({
-        skill: v.skill,
-        jobsRequiring: v.count,
-        resource: learningResources[key] || null,
-      }))
-      .sort((a, b) => b.jobsRequiring - a.jobsRequiring);
-
-    res.json({
-      mySkills: profile?.skills || [],
-      totalJobs: jobs.length,
-      missing,
-    });
-  } catch (error) {
-    res.status(500).json({ message: error.message });
+    const missing = [...demand.values()].sort((a, b) =>
+      b.jobsRequiring - a.jobsRequiring || a.skill.toLowerCase().localeCompare(b.skill.toLowerCase())
+    );
+    res.json({ mySkills: [...mine.values()], totalJobs: jobs.length, jobsWithSkills, missing });
+  } catch {
+    res.status(503).json({ message: "Could not load your roadmap. Try again." });
   }
 });
 
-// එක job එකකට අදාළ skill gap
-router.get("/:jobId", requireAuth, async (req, res) => {
+router.get("/:jobId", requireAuth, requireRole("student"), async (req, res) => {
+  if (!/^[a-f0-9]{24}$/i.test(req.params.jobId || "")) {
+    return res.status(400).json({ message: "Invalid job ID" });
+  }
   try {
     const job = await Job.findById(req.params.jobId);
     if (!job) return res.status(404).json({ message: "Job not found" });
-
-    const profile = await Profile.findOne({ userId: req.user.id });
-    const mine = (profile?.skills || []).map((s) => s.toLowerCase());
-
+    const profile = await Profile.findOne({ userId: req.user.id, role: "student" });
+    if (!profile) return res.status(404).json({ message: "Student profile not found" });
+    const mine = skillsByKey(profile.skills);
+    const required = skillsByKey(job.skills);
     const matched = [];
     const missing = [];
-
-    for (const skill of job.skills) {
-      if (mine.includes(skill.toLowerCase())) {
-        matched.push(skill);
-      } else {
-        missing.push({
-          skill,
-          resource: learningResources[skill.toLowerCase()] || null,
-        });
-      }
+    for (const [key, skill] of required) {
+      if (mine.has(key)) matched.push(skill);
+      else missing.push({ skill, resource: resourceFor(key) });
     }
-
-    const total = job.skills.length;
-    const matchPercent = total ? Math.round((matched.length / total) * 100) : 100;
-
-    res.json({ matchPercent, matched, missing });
+    res.json({
+      matchPercent: required.size ? Math.round(100 * matched.length / required.size) : null,
+      matched,
+      missing,
+    });
   } catch {
-    res.status(400).json({ message: "Invalid job id" });
+    res.status(503).json({ message: "Could not calculate your skill match. Try again." });
   }
 });
 
