@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { isAtlasClient, isLocalUri } from "./databaseMode.js";
 
 function isMongoUri(value) {
   if (
@@ -85,6 +86,21 @@ export function validateEnvironment(env = process.env) {
     isMongoUri,
     "invalid MongoDB connection string"
   );
+
+  // Direct legacy callers of the validator retain URI syntax validation.
+  // The actual server and Compose always select an environment before startup.
+  const mode = env.DB_MODE;
+  if (mode !== undefined && !["cloud", "local"].includes(mode)) {
+    errors.push("DB_MODE must be cloud or local");
+  } else if (mode === "local") {
+    if (!isLocalUri(env.MONGO_URI)) errors.push("MONGO_URI must be the generated Docker-local URI");
+    if ((env.CV_ALLOW_LEGACY || "false") !== "false") errors.push("Local mode must disable legacy CV access");
+    if (env.EMAIL_USER || env.EMAIL_PASS) errors.push("Local mode must disable email notifications");
+  } else if (mode === "cloud" && isMongoUri(env.MONGO_URI || "")) {
+    if (!isAtlasClient(new mongoose.mongo.MongoClient(env.MONGO_URI))) {
+      errors.push("MONGO_URI must target MongoDB Atlas in cloud mode");
+    }
+  }
 
   // Supabase project configuration
   required(

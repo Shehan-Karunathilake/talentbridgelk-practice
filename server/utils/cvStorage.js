@@ -2,7 +2,8 @@ import { createClient } from "@supabase/supabase-js";
 import { randomUUID } from "node:crypto";
 
 export const CV_LIMIT = 2 * 1024 * 1024;
-export const CV_BUCKET = "cvs";
+// Local demos never sign or upload objects in the cloud CV bucket.
+export const CV_BUCKET = process.env.DB_MODE === "local" ? "cvs-local" : "cvs";
 export const CV_EXPIRY = 60;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const versioned = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.pdf$/;

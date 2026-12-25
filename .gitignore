@@ -52,3 +52,6 @@ pnpm-debug.log*
 .DS_Store
 Thumbs.db
 Desktop.ini
+
+# Generated local database secrets (never tracked).
+.local-db/

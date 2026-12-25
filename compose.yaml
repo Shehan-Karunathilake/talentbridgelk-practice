@@ -16,6 +16,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: "5000"
+      DB_MODE: cloud
 
     # Mount private backend configuration at runtime.
     secrets:

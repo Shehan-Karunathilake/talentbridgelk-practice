@@ -20,6 +20,9 @@ async function startServer() {
     process.exit(1);
   }
 
+  // Existing host workflow defaults to Atlas. Docker explicitly sets the mode.
+  process.env.DB_MODE ??= "cloud";
+
   // Validate environment before initializing the application.
   let config;
 
@@ -30,16 +33,16 @@ async function startServer() {
     process.exit(1);
   }
 
-  console.log("Environment configuration validated");
+  console.log(`Environment configuration validated (${process.env.DB_MODE} database mode)`);
 
-  // Preserve existing DNS configuration.
-  dns.setServers(["8.8.8.8", "1.1.1.1"]);
+  // Use Docker DNS for local service discovery; preserve the Atlas SRV setup.
+  if (process.env.DB_MODE === "cloud") dns.setServers(["8.8.8.8", "1.1.1.1"]);
 
   // Load modules only after environment validation.
   const { default: express } = await import("express");
   const { default: cors } = await import("cors");
 
-  const { connectDB } = await import("./config/db.js");
+  const { connectDB, checkLocalDB } = await import("./config/db.js");
   const { default: Job } = await import("./models/Job.js");
 
   const { default: applicationRoutes } =
@@ -64,7 +67,14 @@ async function startServer() {
   app.use(express.json());
 
   // API health endpoint
-  app.get("/", (req, res) => {
+  app.get("/", async (req, res) => {
+    if (process.env.DB_MODE === "local") {
+      try {
+        await checkLocalDB();
+      } catch {
+        return res.status(503).json({ message: "Local database unavailable" });
+      }
+    }
     res.json({
       message: "TalentBridge API is running",
     });
