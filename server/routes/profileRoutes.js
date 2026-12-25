@@ -66,14 +66,14 @@ router.put("/me", requireAuth, requireRole("student"), async (req, res) => {
     const update = {};
     for (const field of ["name", "degree", "university"]) {
       if (!Object.hasOwn(body, field)) continue;
-      if (typeof body[field] !== "string" || !body[field].trim()) {
-        return res.status(400).json({ message: `${field} must not be empty` });
+      if (typeof body[field] !== "string" || !body[field].trim() || body[field].trim().length > 150) {
+        return res.status(400).json({ message: `${field} must contain 1–150 characters` });
       }
       update[field] = body[field].trim();
     }
     if (Object.hasOwn(body, "skills")) {
-      if (!Array.isArray(body.skills) || body.skills.some((s) => typeof s !== "string")) {
-        return res.status(400).json({ message: "Skills must be an array of strings" });
+      if (!Array.isArray(body.skills) || body.skills.length > 50 || body.skills.some((s) => typeof s !== "string" || s.trim().length > 100)) {
+        return res.status(400).json({ message: "Provide up to 50 skills, each at most 100 characters" });
       }
       update.skills = [...new Set(body.skills.map((s) => s.trim()).filter(Boolean))];
     }
@@ -95,8 +95,8 @@ router.put("/me", requireAuth, requireRole("student"), async (req, res) => {
       return res.status(404).json({ message: "Student profile not found" });
     }
     res.json(profile);
-  } catch (error) {
-    res.status(400).json({ message: error.message });
+  } catch {
+    res.status(503).json({ message: "Could not save your profile. Try again." });
   }
 });
 

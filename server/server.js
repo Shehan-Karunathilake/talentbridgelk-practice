@@ -73,51 +73,52 @@ async function startServer() {
   // Retrieve open jobs with search and filtering.
   app.get("/api/jobs", async (req, res) => {
     try {
-      const { type, location, search } = req.query;
-
-      const filter = {
-        isOpen: true,
-      };
-
+      const { type, location, search, page } = req.query;
+      // Treat all filters as bounded scalar values, never as MongoDB operators.
+      if ([type, location, search, page].some(value => value !== undefined && typeof value !== "string") ||
+          (type && !["internship", "job", "part-time"].includes(type)) ||
+          (location && location.length > 100) || (search && search.length > 100) ||
+          (page !== undefined && (!/^[1-9][0-9]{0,2}$/.test(page) || Number(page) > 200))) {
+        return res.status(400).json({ message: "Invalid job filters or page." });
+      }
+      const filter = { isOpen: true };
       if (type) filter.type = type;
-
-      if (location) filter.location = location;
-
-      if (search) {
-        filter.title = {
-          $regex: search,
-          $options: "i",
-        };
+      if (location?.trim()) filter.location = location.trim();
+      if (search?.trim()) {
+        // Search for literal text, not a user-provided regular expression.
+        const literal = search.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        filter.title = { $regex: literal, $options: "i" };
       }
 
-      const jobs = await Job.find(filter).sort({
-        createdAt: -1,
-      });
-
-      res.json(jobs);
+      const pageNumber = Number(page || 1);
+      const pageSize = 24;
+      const fields = "_id title company location type stipend skills isOpen createdAt";
+      const jobs = await Job.find(filter, fields)
+        .sort({ createdAt: -1, _id: -1 })
+        .skip(page === undefined ? 0 : (pageNumber - 1) * pageSize)
+        .limit(page === undefined ? 100 : pageSize + 1)
+        .maxTimeMS(5000)
+        .lean();
+      // Keep the original array contract for existing clients without a page.
+      if (page === undefined) return res.json(jobs);
+      res.json({ jobs: jobs.slice(0, pageSize), page: pageNumber, hasMore: jobs.length > pageSize && pageNumber < 200 });
     } catch {
-      res.status(500).json({
-        message: "Could not load jobs. Try again.",
-      });
+      res.status(503).json({ message: "Could not load jobs. Try again." });
     }
   });
 
   // Retrieve a single job.
   app.get("/api/jobs/:id", async (req, res) => {
+    if (!/^[a-f0-9]{24}$/i.test(req.params.id || "")) {
+      return res.status(400).json({ message: "Invalid job ID" });
+    }
     try {
-      const job = await Job.findById(req.params.id);
-
-      if (!job) {
-        return res.status(404).json({
-          message: "Job not found",
-        });
-      }
-
+      const job = await Job.findById(req.params.id, "_id title company location type stipend skills isOpen createdAt")
+        .maxTimeMS(5000).lean();
+      if (!job) return res.status(404).json({ message: "Job not found" });
       res.json(job);
     } catch {
-      res.status(400).json({
-        message: "Invalid job id",
-      });
+      res.status(503).json({ message: "Could not load job details. Try again." });
     }
   });
 

@@ -27,7 +27,7 @@ router.get("/summary/all", requireAuth, requireRole("student"), async (req, res)
     const profile = await Profile.findOne({ userId: req.user.id, role: "student" });
     if (!profile) return res.status(404).json({ message: "Student profile not found" });
     const mine = skillsByKey(profile.skills);
-    const jobs = await Job.find({ isOpen: true });
+    const jobs = await Job.find({ isOpen: true }, "skills");
     const demand = new Map();
     let jobsWithSkills = 0;
 

@@ -17,14 +17,14 @@ function jobFields(body, partial = false) {
   for (const key of Object.keys(body)) {
     const value = body[key];
     if (["title", "company", "location"].includes(key)) {
-      if (typeof value !== "string" || !value.trim()) return null;
+      if (typeof value !== "string" || !value.trim() || value.trim().length > 150) return null;
       fields[key] = value.trim();
     } else if (key === "type" && ["internship", "job", "part-time"].includes(value)) {
       fields.type = value;
     } else if (key === "stipend" && Number.isFinite(value) && value >= 0) {
       fields.stipend = value;
     } else if (key === "skills" && Array.isArray(value)) {
-      if (value.some(skill => typeof skill !== "string" || !skill.trim())) return null;
+      if (value.length > 50 || value.some(skill => typeof skill !== "string" || !skill.trim() || skill.trim().length > 100)) return null;
       fields.skills = [...new Set(value.map(skill => skill.trim()))];
     } else {
       return null;
@@ -72,21 +72,27 @@ router.get("/jobs", async (req, res) => {
   try {
     const jobs = await Job.find({ postedBy: req.user.id }).sort({ createdAt: -1 });
     res.json(jobs);
-  } catch (error) {
-    res.status(500).json({ message: error.message });
+  } catch {
+    res.status(503).json({ message: "Could not load your jobs. Try again." });
   }
 });
 
 // එක job එකක applicants (තමන්ගේ job එකක් නම් පමණයි)
 router.get("/jobs/:id/applications", async (req, res) => {
+  if (!/^[a-f0-9]{24}$/i.test(req.params.id || "")) return res.status(400).json({ message: "Invalid job ID" });
   try {
     const job = await Job.findOne({ _id: req.params.id, postedBy: req.user.id });
     if (!job) return res.status(404).json({ message: "Job not found" });
 
-    const applications = await Application.find({ job: job._id }).sort({ createdAt: -1 });
-    res.json(applications);
+    const applications = await Application.find(
+      { job: job._id }, "_id studentEmail status createdAt studentId resumeLink"
+    ).sort({ createdAt: -1 }).lean();
+    res.json(applications.map(app => ({
+      _id: app._id, studentEmail: app.studentEmail, status: app.status, createdAt: app.createdAt,
+      hasCv: req.role === "employer" && Boolean(ownedCvPath(app.resumeLink, app.studentId)),
+    })));
   } catch {
-    res.status(400).json({ message: "Invalid job id" });
+    res.status(503).json({ message: "Could not load applicants. Try again." });
   }
 });
 
@@ -145,7 +151,7 @@ router.patch("/applications/:id/status", async (req, res) => {
         `Your application for "${job.title}" is now ${status.toUpperCase()}.\n\nTalentBridge LK`
       )).catch(() => console.warn("Application notification failed"));
     }
-    return res.json(updated);
+    return res.json({ _id: updated._id, status: updated.status });
   } catch {
     return res.status(500).json({ message: "Could not update application." });
   }

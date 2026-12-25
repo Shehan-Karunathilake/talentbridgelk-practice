@@ -18,18 +18,23 @@ function Jobs() {
   const search = searchParams.get("search") || "";
   const type = searchParams.get("type") || "";
   const location = searchParams.get("location") || "";
+  const rawPage = searchParams.get("page");
+  const page = /^[1-9][0-9]{0,2}$/.test(rawPage || "") && Number(rawPage) <= 200 ? Number(rawPage) : 1;
   const params = new URLSearchParams();
   if (search.trim()) params.set("search", search.trim());
   if (type) params.set("type", type);
   if (location) params.set("location", location);
+  params.set("page", String(page));
   const query = params.toString();
   const load = useCallback(async signal => {
     const res = await fetch(`${API}/api/jobs?${query}`, { signal });
     if (!res.ok) throw new Error("Failed to load jobs");
-    return requireRecords(await res.json());
-  }, [query]);
+    const result = await res.json();
+    if (result?.page !== page || typeof result.hasMore !== "boolean") throw new Error("Invalid page response");
+    return { jobs: requireRecords(result.jobs), hasMore: result.hasMore };
+  }, [query, page]);
   const { status, data, retry } = useRemoteData(query, load, { delay: 400 });
-  const jobs = data || [];
+  const jobs = data?.jobs || [];
   const loading = status === "loading";
   const error = status === "error";
   const hasFilters = search || type || location;
@@ -38,9 +43,15 @@ function Jobs() {
     const next = new URLSearchParams(searchParams);
     if (value) next.set(name, value);
     else next.delete(name);
+    next.delete("page");
     setSearchParams(next, { replace: true });
   };
   const clearFilters = () => setSearchParams({}, { replace: true });
+  const goToPage = nextPage => {
+    const next = new URLSearchParams(searchParams);
+    next.set("page", String(nextPage));
+    setSearchParams(next);
+  };
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-8">
@@ -53,6 +64,7 @@ function Jobs() {
           <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
           <input
             className="w-full pl-10 pr-4 py-2.5 rounded-lg bg-surface-2 border border-border text-text placeholder:text-muted/70 focus:border-brand-500 focus:outline-none"
+            maxLength={100}
             placeholder="Search by job title"
             value={search}
             onChange={(e) => updateFilter("search", e.target.value)}
@@ -84,7 +96,7 @@ function Jobs() {
       {/* Results count */}
       {!loading && !error && (
         <p className="text-sm text-muted mb-4">
-          {jobs.length} {jobs.length === 1 ? "result" : "results"}
+          {jobs.length} {jobs.length === 1 ? "result" : "results"} on page {page}
         </p>
       )}
 
@@ -117,6 +129,14 @@ function Jobs() {
           ))}
         </div>
       )}
+      {!loading && !error && (page > 1 || data?.hasMore) && (
+        <nav aria-label="Job results pages" className="flex flex-wrap items-center justify-center gap-3 mt-6">
+          <Button type="button" variant="secondary" disabled={page <= 1} onClick={() => goToPage(page - 1)}>Previous</Button>
+          <span className="text-sm text-muted">Page {page}</span>
+          <Button type="button" disabled={!data?.hasMore} onClick={() => goToPage(page + 1)}>Next</Button>
+        </nav>
+      )}
+      {!loading && !error && page === 200 && <p className="text-sm text-muted text-center mt-4">Use narrower filters to find more jobs.</p>}
     </div>
   );
 }

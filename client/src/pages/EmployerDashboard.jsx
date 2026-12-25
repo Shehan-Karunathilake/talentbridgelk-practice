@@ -216,9 +216,9 @@ function EmployerDashboard() {
         <Card>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="grid md:grid-cols-2 gap-4">
-              <Input id="title" name="title" label="Job title" required value={form.title} onChange={handleChange} disabled={busy} />
-              <Input id="company" name="company" label="Company" required value={form.company} onChange={handleChange} disabled={busy} />
-              <Input id="location" name="location" label="Location" required value={form.location} onChange={handleChange} disabled={busy} />
+              <Input id="title" name="title" label="Job title" maxLength={150} required value={form.title} onChange={handleChange} disabled={busy} />
+              <Input id="company" name="company" label="Company" maxLength={150} required value={form.company} onChange={handleChange} disabled={busy} />
+              <Input id="location" name="location" label="Location" maxLength={150} required value={form.location} onChange={handleChange} disabled={busy} />
               <div>
                 <label htmlFor="type" className="block text-sm font-medium text-muted mb-1.5">Type</label>
                 <select id="type" name="type" value={form.type} onChange={handleChange} disabled={busy} className={selectClass}>
@@ -273,7 +273,7 @@ function EmployerDashboard() {
                   <p className="font-semibold">{app.studentEmail}</p>
                   <div className="flex flex-wrap items-center gap-3 mt-1">
                     <Badge tone={statusTone[app.status]}>{app.status}</Badge>
-                    {app.resumeLink && (
+                    {app.hasCv && (
                       <button
                         type="button"
                         onClick={() => openCv(`/api/employer/applications/${app._id}/cv`)}

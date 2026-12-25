@@ -16,4 +16,7 @@ const profileSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+// Support the existing list/history/cleanup queries.
+profileSchema.index({ savedJobs: 1 });
+
 export default mongoose.model("Profile", profileSchema);

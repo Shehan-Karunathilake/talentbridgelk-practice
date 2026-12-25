@@ -18,4 +18,8 @@ const applicationSchema = new mongoose.Schema(
 // එකම job එකට එකම student දෙවරක් apply කළ නොහැක
 applicationSchema.index({ job: 1, studentId: 1 }, { unique: true });
 
+// Support the existing list/history/cleanup queries.
+applicationSchema.index({ studentId: 1, createdAt: -1 });
+applicationSchema.index({ job: 1, createdAt: -1 });
+
 export default mongoose.model("Application", applicationSchema);

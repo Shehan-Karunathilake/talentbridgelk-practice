@@ -70,11 +70,18 @@ function ProfileForm({ user }) {
     if (![form.name, form.degree, form.university].every((value) => value.trim())) {
       return toast.error("Please enter your name, degree and university");
     }
+    if ([form.name, form.degree, form.university].some(value => value.trim().length > 150)) {
+      return toast.error("Profile fields must be 150 characters or fewer");
+    }
+    const skills = parseSkills();
+    if (skills.length > 50 || skills.some(skill => skill.length > 100)) {
+      return toast.error("Use up to 50 skills, each at most 100 characters");
+    }
     try {
       setSaving(true);
       await apiFetch("/api/profile/me", {
         method: "PUT",
-        body: JSON.stringify({ name: form.name.trim(), degree: form.degree.trim(), university: form.university.trim(), skills: parseSkills() }),
+        body: JSON.stringify({ name: form.name.trim(), degree: form.degree.trim(), university: form.university.trim(), skills }),
       });
       toast.success("Profile saved!");
     } catch (err) {
@@ -126,9 +133,9 @@ function ProfileForm({ user }) {
       {loadState === "ready" && (
       <form onSubmit={handleSubmit} className="space-y-5">
         <Card className="space-y-4">
-          <Input id="name" name="name" label="Full name" value={form.name} onChange={handleChange} disabled={busy} required />
-          <Input id="degree" name="degree" label="Degree (e.g. BSE)" value={form.degree} onChange={handleChange} disabled={busy} required />
-          <Input id="university" name="university" label="University" value={form.university} onChange={handleChange} disabled={busy} required />
+          <Input id="name" name="name" label="Full name" maxLength={150} value={form.name} onChange={handleChange} disabled={busy} required />
+          <Input id="degree" name="degree" label="Degree (e.g. BSE)" maxLength={150} value={form.degree} onChange={handleChange} disabled={busy} required />
+          <Input id="university" name="university" label="University" maxLength={150} value={form.university} onChange={handleChange} disabled={busy} required />
           <Input
             id="skills"
             name="skills"

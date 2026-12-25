@@ -79,7 +79,7 @@ router.post("/", requireAuth, requireRole("student"), async (req, res) => {
       return res.status(404).json({ message: "This job is not available" });
     }
 
-    res.status(201).json(application);
+    res.status(201).json({ _id: application._id, job: application.job, status: application.status, createdAt: application.createdAt });
     void notifyApplication(req.user, job);
   } catch (error) {
     if (error.code === 11000) {
@@ -92,8 +92,8 @@ router.post("/", requireAuth, requireRole("student"), async (req, res) => {
 // Students can retrieve only their own applications.
 router.get("/me", requireAuth, requireRole("student"), async (req, res) => {
   try {
-    const applications = await Application.find({ studentId: req.user.id })
-      .populate("job")
+    const applications = await Application.find({ studentId: req.user.id }, "_id job status createdAt")
+      .populate("job", "_id title company isOpen")
       .sort({ createdAt: -1 });
     res.json(applications);
   } catch {
