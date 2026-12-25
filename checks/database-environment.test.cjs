@@ -17,7 +17,7 @@ const sample = {
   EMAIL_PASS: "",
 };
 const atlas = "mongodb+srv://" + ["demo", "dummy"].join(":") + "@cluster-demo.example.mongodb.net/talentbridge";
-const previewAtlas = "mongodb+srv://talentbridge_preview:preview-only@cluster-demo.example.mongodb.net/talentbridge_preview?authSource=talentbridge_preview";
+const previewAtlas = "mongodb+srv://talentbridge_preview_user:preview-only@cluster-demo.example.mongodb.net/talentbridge_preview?authSource=admin";
 const primary = { setName: "talentbridge-local", isWritablePrimary: true, me: "mongo:27017", hosts: ["mongo:27017"] };
 async function validate(overrides) {
   return (await validator).validateEnvironment({ ...sample, ...overrides });
@@ -41,9 +41,9 @@ test("Preview rejects production database targets and non-dedicated users", asyn
   const badTargets = [
     atlas,
     previewAtlas.replace("/talentbridge_preview?", "/talentbridge?"),
-    previewAtlas.replace("talentbridge_preview:preview-only", "production_user:preview-only"),
-    previewAtlas.replace("authSource=talentbridge_preview", "authSource=admin"),
-    previewAtlas.replace("talentbridge_preview:preview-only@", "talentbridge_preview@"),
+    previewAtlas.replace("talentbridge_preview_user:preview-only", "production_user:preview-only"),
+    previewAtlas.replace("authSource=admin", "authSource=talentbridge_preview"),
+    previewAtlas.replace("talentbridge_preview_user:preview-only@", "talentbridge_preview_user@"),
   ];
   for (const MONGO_URI of badTargets) {
     await assert.rejects(validate({
