@@ -1,60 +1,21 @@
 import { Link } from "react-router-dom";
-import { MapPin, Banknote, Clock } from "lucide-react";
+import { MapPin, Banknote, Clock, ArrowRight } from "lucide-react";
 import Badge from "./ui/Badge";
 
-// Company නමේ මුල් අකුරු 2 (logo වෙනුවට)
-const initials = (name = "") =>
-  name
-    .split(" ")
-    .map((w) => w[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
-
-// දින ගණනක් පැරණිද?
-const daysAgo = (date) => Math.floor((Date.now() - new Date(date)) / (1000 * 60 * 60 * 24));
-
-function JobCard({ job }) {
-  const age = daysAgo(job.createdAt);
-
-  return (
-    <Link
-      to={`/jobs/${job._id}`}
-      className="group block bg-surface border border-border rounded-xl p-5 hover:border-brand-500 hover:-translate-y-0.5 transition"
-    >
-      <div className="flex items-start gap-3">
-        <div className="shrink-0 w-11 h-11 rounded-lg bg-brand-600/20 text-brand-400 font-bold flex items-center justify-center">
-          {initials(job.company)}
-        </div>
-        <div className="min-w-0">
-          <h3 className="font-semibold truncate group-hover:text-brand-400 transition">{job.title}</h3>
-          <p className="text-sm text-muted truncate">{job.company}</p>
-        </div>
-      </div>
-
-      <div className="flex flex-wrap gap-x-4 gap-y-1 mt-4 text-sm text-muted">
-        <span className="inline-flex items-center gap-1">
-          <MapPin size={14} /> {job.location || "Remote"}
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <Banknote size={14} />
-          {job.stipend ? `Rs. ${job.stipend.toLocaleString()}` : "Not specified"}
-        </span>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2 mt-4">
-        <Badge tone="brand">{job.type}</Badge>
-        {age <= 3 && <Badge tone="success">New</Badge>}
-        {job.skills?.slice(0, 2).map((s) => (
-          <Badge key={s}>{s}</Badge>
-        ))}
-      </div>
-
-      <p className="text-xs text-muted mt-4 inline-flex items-center gap-1">
-        <Clock size={12} /> {age === 0 ? "Posted today" : `Posted ${age} day${age > 1 ? "s" : ""} ago`}
-      </p>
-    </Link>
-  );
+export default function JobCard({job}) {
+  const initials=(job.company||"").trim().split(/\s+/).map(s=>s[0]).join("").slice(0,2).toUpperCase();
+  const skills=[...new Set(Array.isArray(job.skills)?job.skills.filter(s=>typeof s==="string"&&s.trim()):[])];
+  const date=job.createdAt?new Date(job.createdAt):null;
+  return <Link className="listing" to={"/jobs/"+job._id}>
+    <div className="job-heading"><span className="monogram">{initials||"?"}</span><div><h3>{job.title}</h3><p>{job.company}</p></div></div>
+    <div className="flex gap-2 flex-wrap"><Badge tone="brand">{job.type}</Badge>{job.workMode&&<Badge>{job.workMode}</Badge>}{job.category&&<Badge>{job.category}</Badge>}</div>
+    <div className="meta"><span><MapPin/>{job.location||"Location not listed"}</span><span><Banknote/>{Number.isFinite(job.stipend)?"LKR "+job.stipend.toLocaleString("en-US"):"Pay not listed"}</span></div>
+    <div className="flex flex-wrap gap-2">{skills.slice(0,3).map(s=><span className="skill-tag" key={s}>{s}</span>)}{skills.length>3&&<span className="skill-tag">+{skills.length-3}</span>}</div>
+    {Number.isFinite(job.matchPercent) && <div className="match-preview">
+      <div className="between"><strong>{job.matchPercent}% skill match</strong><small>{job.matched?.length || 0} matched</small></div>
+      <progress aria-label="Skill match" max={100} value={job.matchPercent}/>
+      <small>{job.missing?.length ? `To learn: ${job.missing.join(", ")}` : "All listed skills matched"}</small>
+    </div>}
+    <div className="job-end"><span><Clock size={14}/>{date&&Number.isFinite(+date)?date.toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"}):"Date unavailable"}</span><strong>View details <ArrowRight size={15}/></strong></div>
+  </Link>;
 }
-
-export default JobCard;

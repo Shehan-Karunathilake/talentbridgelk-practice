@@ -1,0 +1,29 @@
+# Allow only backend runtime inputs.
+**
+!package.json
+!package-lock.json
+!server.js
+!config/
+!config/**
+!data/
+!data/**
+!middleware/
+!middleware/**
+!models/
+!models/**
+!routes/
+!routes/**
+!utils/
+!utils/**
+
+# Exclude sensitive files even inside allowed directories.
+**/.env
+**/.env.*
+**/.npmrc
+**/*.key
+**/*.pem
+**/*.p12
+**/*.pfx
+**/*.log
+**/node_modules
+**/node_modules/**

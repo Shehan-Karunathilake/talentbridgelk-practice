@@ -1,121 +1,53 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Search, Map, ClipboardCheck, UserPlus, FileText, Rocket, ArrowRight } from "lucide-react";
+import { Search, ArrowRight, Code2, ChartNoAxesCombined, Workflow, BrainCircuit, MapPin, ArrowUpRight } from "lucide-react";
+import { useAuth } from "../context/useAuth";
+import { useTitle } from "../lib/useTitle";
+import { API } from "../lib/api";
+import { useRemoteData } from "../lib/useRemoteData";
+import { requireRecords } from "../lib/remoteData";
+import JobCard from "../components/JobCard";
+import LoadState from "../components/LoadState";
 import Button from "../components/ui/Button";
-import Card from "../components/ui/Card";
+import Summit from "../components/Summit";
 
-const trending = ["DevOps Engineer", "Data Analyst", "Machine Learning", "Frontend Developer"];
-
-const features = [
-  { icon: Search, title: "Smart search", text: "Filter internships and jobs by type, location and skills." },
-  { icon: Map, title: "Career roadmap", text: "See which skills you are missing and where to learn them." },
-  { icon: ClipboardCheck, title: "Track applications", text: "Follow every application from pending to shortlisted." },
-];
-
-const steps = [
-  { icon: UserPlus, title: "1. Create your profile", text: "Add your skills and upload your CV." },
-  { icon: Search, title: "2. Find opportunities", text: "Search internships and entry-level jobs." },
-  { icon: FileText, title: "3. Apply in one click", text: "Your CV is sent to the employer instantly." },
-  { icon: Rocket, title: "4. Grow your skills", text: "Follow your roadmap to qualify for dream roles." },
-];
-
-function Home() {
-  const [query, setQuery] = useState("");
+const tracks = [["Frontend",Code2],["Data Analyst",ChartNoAxesCombined],["DevOps",Workflow],["Machine Learning",BrainCircuit]];
+async function latest(signal) {
+  const res = await fetch(API+"/api/jobs?page=1",{signal});
+  if (!res.ok) throw new Error("Jobs unavailable");
+  return requireRecords((await res.json()).jobs).slice(0,3);
+}
+export default function Home() {
+  useTitle("");
+  const [query,setQuery] = useState("");
   const navigate = useNavigate();
-
-  const handleSearch = (e) => {
-    e.preventDefault();
-    navigate(`/jobs?search=${encodeURIComponent(query)}`);
-  };
-
-  return (
-    <div>
-      {/* Hero */}
-      <section className="text-center py-24 px-4 bg-gradient-to-b from-brand-700/30 to-transparent">
-        <span className="inline-block text-xs font-medium text-brand-400 bg-brand-600/20 border border-brand-600/40 rounded-full px-3 py-1 mb-4">
-          For Sri Lankan students & graduates
-        </span>
-        <h1 className="text-4xl md:text-6xl font-bold">
-          Meet Talentbridge <span className="text-brand-400">LK</span>
-        </h1>
-        <p className="text-muted mt-4 max-w-xl mx-auto">
-          Search for better internships and jobs, and learn exactly what you need to qualify.
-        </p>
-
-        <form onSubmit={handleSearch} className="flex gap-3 max-w-xl mx-auto mt-8">
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="find any job or intern you want"
-            className="flex-1 px-5 py-3 rounded-lg bg-surface-2 border border-border text-text placeholder:text-muted/70 focus:border-brand-500 focus:outline-none"
-          />
-          <Button size="lg">
-            <Search size={18} /> Search
-          </Button>
+  const { role } = useAuth();
+  const { data, status, retry } = useRemoteData("latest",latest);
+  const hiring = role==="employer" || role==="admin";
+  return <>
+    <section className="vista">
+      <Summit mirrored/><Summit/>
+      <div className="wrap">
+        <span className="eyebrow"><MapPin size={14}/> Sri Lanka · Students & graduates</span>
+        <h1>Find your next <em>opportunity</em></h1>
+        <p>Explore internships and jobs in Sri Lanka, then build the skills they need.</p>
+        <form className="searchbar" onSubmit={e => {e.preventDefault();navigate(query.trim()?"/jobs?search="+encodeURIComponent(query.trim()):"/jobs");}}>
+          <Search size={20}/><input aria-label="Search job titles" maxLength={100} placeholder="Search job titles or internships" value={query} onChange={e=>setQuery(e.target.value)}/>
+          <Button type="submit">Search <ArrowRight size={16}/></Button>
         </form>
-        <p className="text-xs text-muted mt-2">Ex: React internships</p>
+      </div>
+    </section>
+    <div className="wrap home-body">
+      <section><div className="between"><h2>Explore by role</h2><Link to={role==="student"?"/roadmap":"/paths"}>Career roadmaps <ArrowRight size={16}/></Link></div>
+        <div className="track-links">{tracks.map(([title,Icon])=><Link key={title} to={"/jobs?search="+encodeURIComponent(title)}><i><Icon size={21}/></i>{title}<ArrowUpRight size={16}/></Link>)}</div>
       </section>
-
-      {/* Trending */}
-      <section className="max-w-6xl mx-auto px-4 py-10">
-        <h2 className="text-xl font-semibold mb-4">Trending internships / jobs</h2>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          {trending.map((t) => (
-            <Link
-              key={t}
-              to={`/jobs?search=${encodeURIComponent(t)}`}
-              className="bg-surface border border-border rounded-xl p-4 text-center font-medium hover:border-brand-500 hover:text-brand-400 transition"
-            >
-              {t}
-            </Link>
-          ))}
-        </div>
+      <section><div className="between"><h2>Latest opportunities</h2><Link to="/jobs">View all jobs <ArrowRight size={16}/></Link></div>
+        {status!=="ready"?<LoadState status={status} label="latest jobs" onRetry={retry}/>:data.length?<div className="job-grid three">{data.map(job=><JobCard key={job._id} job={job}/>)}</div>:<p className="text-muted">No open listings yet. Explore a learning path while you wait.</p>}
       </section>
-
-      {/* Features */}
-      <section className="max-w-6xl mx-auto px-4 py-10">
-        <h2 className="text-2xl font-bold text-center mb-8">Why TalentBridge?</h2>
-        <div className="grid gap-4 md:grid-cols-3">
-          {features.map(({ icon: Icon, title, text }) => (
-            <Card key={title}>
-              <div className="bg-brand-600/20 w-11 h-11 rounded-lg flex items-center justify-center mb-3">
-                <Icon className="text-brand-400" size={22} />
-              </div>
-              <h3 className="font-semibold mb-1">{title}</h3>
-              <p className="text-sm text-muted">{text}</p>
-            </Card>
-          ))}
-        </div>
-      </section>
-
-      {/* How it works */}
-      <section className="max-w-6xl mx-auto px-4 py-10">
-        <h2 className="text-2xl font-bold text-center mb-8">How it works</h2>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {steps.map(({ icon: Icon, title, text }) => (
-            <Card key={title} className="text-center">
-              <Icon className="text-brand-400 mx-auto mb-3" size={28} />
-              <h3 className="font-semibold mb-1">{title}</h3>
-              <p className="text-sm text-muted">{text}</p>
-            </Card>
-          ))}
-        </div>
-      </section>
-
-      {/* CTA */}
-      <section className="max-w-4xl mx-auto px-4 py-10">
-        <div className="bg-gradient-to-r from-brand-700 to-brand-500 rounded-2xl p-10 text-center">
-          <h2 className="text-2xl md:text-3xl font-bold">Ready to start your career journey?</h2>
-          <p className="mt-2 text-white/80">Create a free account and find your first opportunity today.</p>
-          <Link to="/login" className="inline-block mt-6">
-            <Button variant="secondary" size="lg">
-              Get started <ArrowRight size={18} />
-            </Button>
-          </Link>
-        </div>
+      <section className="callout">
+        <div><h2>{hiring?"Manage your hiring":"Plan your next step"}</h2><p>{hiring?"Post a role or review your applicants.":"Choose a career path and see what to learn next."}</p></div>
+        <Button to={hiring?"/employer":role==="student"?"/roadmap":"/paths"}>{hiring?"Employer dashboard":"Explore roadmaps"} <ArrowRight size={17}/></Button>
       </section>
     </div>
-  );
+  </>;
 }
-
-export default Home;

@@ -8,7 +8,7 @@ const jobId = '0123456789abcdef01234567';
 const user = { id: '12345678-1234-1234-1234-123456789abc', email: 'student@example.invalid' };
 const cvUrl = `${user.id}/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.pdf`;
 async function run(options = {}) {
-  const { role = 'student', token = 'valid', job = { isOpen: true, title: 'Demo', company: 'Demo Company', postedBy: 'employer-test' }, cv = cvUrl, body = { jobId }, endpoint = 'post/', duplicate = false, dbError = false, notificationError = false, profileGone = false, storageError = false } = options;
+  const { role = 'student', token = 'valid', job = { isOpen: true, title: 'Demo', company: 'Demo Company', postedBy: 'employer-test' }, cv = cvUrl, body = { jobId }, endpoint = 'post/', duplicate = false, dbError = false, notificationError = false, profileGone = false, storageError = false, removedDuringCheck = false } = options;
   const handlers = {}, writes = [], notices = [], queries = [];
   const response = { code: 200, data: null, count: 0, status(n) { this.code = n; return this; }, json(data) { this.data = data; this.count++; return this; } };
   const router = { post: (p, ...f) => { handlers['post'+p] = f; }, get: (p, ...f) => { handlers['get'+p] = f; } };
@@ -19,9 +19,10 @@ async function run(options = {}) {
     ownedCvPath: (value, id) => typeof value === 'string' && value.startsWith(id + '/') ? value : null,
     signCv: async () => { if (storageError) throw Error('storage'); return 'https://example.invalid/signed'; },
     Profile: { findOne: async (q) => { if (q.userId === 'employer-test') { if (notificationError) throw Error('lookup'); return { email: 'employer@example.invalid' }; } return role === null || (q.role && profileGone) ? null : { role, cvUrl: cv }; } },
+    withOpenJob: async (id, write) => removedDuringCheck ? null : write("session"),
     Job: { findById: async (id) => { assert.equal(id, jobId); if (dbError) throw Error('database'); return job; } },
     Application: {
-      create: async (doc) => { if (duplicate) throw Object.assign(Error('duplicate'), { code: 11000 }); writes.push(doc); return { ...doc, status: 'pending' }; },
+      create: async ([doc], options) => { assert.equal(options.session, "session"); if (duplicate) throw Object.assign(Error('duplicate'), { code: 11000 }); writes.push(doc); return [{ ...doc, status: 'pending' }]; },
       find: (query) => { queries.push(query); return { populate: () => ({ sort: async () => [{ status: 'pending' }] }) }; },
     },
     sendEmail: async (...args) => { notices.push(args); if (notificationError) throw Error('mail'); },
@@ -51,6 +52,7 @@ for (const [label, options, code] of [
   ['Malformed job ID rejected', { body: { jobId: 'bad' } }, 400],
   ['Missing job ID rejected', { body: {} }, 400],
   ['Closed job rejected', { job: { isOpen: false } }, 404],
+  ['Job deleted during CV check cannot receive applications', { removedDuringCheck: true }, 404],
   ['Missing job rejected', { job: null }, 404],
   ['Duplicate application returns conflict', { duplicate: true }, 409],
   ['Database error returns safe error', { dbError: true }, 500],

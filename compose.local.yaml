@@ -1,0 +1,102 @@
+# Use with compose.yaml, never standalone. The cloud stack remains unchanged.
+name: talentbridgelk-local
+
+services:
+  backend:
+    image: talentbridgelk-backend:local-db
+    environment:
+      DB_MODE: local
+    networks:
+      - default
+      - database
+    depends_on:
+      mongo:
+        condition: service_healthy
+      mongo-init:
+        condition: service_completed_successfully
+
+  frontend:
+    image: talentbridgelk-frontend:local-db
+
+  mongo:
+    image: mongo:8.0
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: talentbridge_root
+      MONGO_INITDB_ROOT_PASSWORD_FILE: /run/secrets/mongo_root_password
+      MONGOSH_DISABLE_TELEMETRY: "1"
+    # Docker Desktop secret mounts cannot enforce MongoDB keyfile ownership.
+    # Copy it into a private tmpfs, then let the official entrypoint drop to mongodb.
+    entrypoint: ["/bin/bash", "-ec"]
+    command:
+      - |
+        install -o mongodb -g mongodb -m 0400 /run/secrets/mongo_replica_key /tmp/tb-replica.key
+        install -o mongodb -g mongodb -m 0400 /run/secrets/mongo_root_password /tmp/tb-root-password
+        export MONGO_INITDB_ROOT_PASSWORD_FILE=/tmp/tb-root-password
+        exec /usr/local/bin/docker-entrypoint.sh mongod --bind_ip_all --auth --replSet talentbridge-local --keyFile /tmp/tb-replica.key
+    secrets:
+      - mongo_root_password
+      - mongo_replica_key
+      - mongo_app_password
+    volumes:
+      - mongo_data:/data/db
+      - mongo_config:/data/configdb
+      - ./docker/mongo:/opt/tb:ro
+    tmpfs:
+      - /tmp
+    networks:
+      - database
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "mongosh", "--nodb", "--quiet", "--norc", "--file", "/opt/tb/ready.js"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 40s
+    # No host port publication.
+
+  mongo-init:
+    image: mongo:8.0
+    entrypoint: ["mongosh", "--nodb", "--quiet", "--norc", "--file", "/opt/tb/init.js"]
+    environment:
+      HOME: /tmp
+      MONGOSH_DISABLE_TELEMETRY: "1"
+    depends_on:
+      mongo:
+        condition: service_started
+    secrets:
+      - mongo_root_password
+      - mongo_app_password
+    volumes:
+      - ./docker/mongo:/opt/tb:ro
+    networks:
+      - database
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    cap_add:
+      - DAC_OVERRIDE
+    security_opt:
+      - no-new-privileges:true
+    restart: "no"
+
+networks:
+  database:
+    internal: true
+
+volumes:
+  mongo_data:
+  mongo_config:
+
+secrets:
+  # Replaces the existing secret source, not its /app/.env mount.
+  backend_config:
+    file: ./.local-db/backend.env
+  mongo_root_password:
+    file: ./.local-db/root-password
+  mongo_app_password:
+    file: ./.local-db/app-password
+  mongo_replica_key:
+    file: ./.local-db/replica.key

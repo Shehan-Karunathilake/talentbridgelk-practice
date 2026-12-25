@@ -1,0 +1,108 @@
+name: talentbridgelk
+
+services:
+
+  # ==========================================
+  # Backend Service
+  # ==========================================
+
+  backend:
+    image: talentbridgelk-backend:local
+
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+
+    environment:
+      NODE_ENV: production
+      PORT: "5000"
+      DB_MODE: cloud
+
+    # Mount private backend configuration at runtime.
+    secrets:
+      - source: backend_config
+        target: /app/.env
+
+    # Internal Docker network access only.
+    expose:
+      - "5000"
+
+    init: true
+
+    read_only: true
+
+    tmpfs:
+      - /tmp
+
+    cap_drop:
+      - ALL
+
+    security_opt:
+      - no-new-privileges:true
+
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:5000/').then(r => { if (!r.ok) process.exit(1); }).catch(() => process.exit(1));"
+
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+
+  # ==========================================
+  # Frontend Service
+  # ==========================================
+
+  frontend:
+    image: talentbridgelk-frontend:local
+
+    build:
+      context: ./client
+      dockerfile: Dockerfile
+
+      # Public frontend configuration only.
+      args:
+        VITE_SUPABASE_URL: "${VITE_SUPABASE_URL:?Set client Supabase URL}"
+        VITE_SUPABASE_ANON_KEY: "${VITE_SUPABASE_ANON_KEY:?Set client public key}"
+        VITE_API_URL: "/"
+
+    depends_on:
+      backend:
+        condition: service_healthy
+        restart: true
+
+    # Local computer access.
+    ports:
+      - "127.0.0.1:8080:8080"
+
+    read_only: true
+
+    tmpfs:
+      - /tmp
+
+    cap_drop:
+      - ALL
+
+    security_opt:
+      - no-new-privileges:true
+
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+
+# ==========================================
+# Runtime Secrets
+# ==========================================
+
+secrets:
+  backend_config:
+    file: ./server/.env

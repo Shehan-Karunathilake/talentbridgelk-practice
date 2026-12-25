@@ -1,23 +1,27 @@
-import { Routes, Route } from "react-router-dom";
+import { lazy, Suspense, useEffect } from "react";
+import { Routes, Route, useLocation } from "react-router-dom";
 import { Toaster } from "react-hot-toast";
 import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
 import ProtectedRoute from "./components/ProtectedRoute";
 import Home from "./pages/Home";
-import Jobs from "./pages/Jobs";
-import JobDetails from "./pages/JobDetails";
-import Login from "./pages/Login";
-import About from "./pages/About";
-import FAQ from "./pages/FAQ";
-import Dashboard from "./pages/Dashboard";
-import Profile from "./pages/Profile";
-import Roadmap from "./pages/Roadmap";
-import SavedJobs from "./pages/SavedJobs";
-import EmployerDashboard from "./pages/EmployerDashboard";
-import AdminDashboard from "./pages/AdminDashboard";
-import NotFound from "./pages/NotFound";
+import RouteErrorBoundary from "./components/RouteErrorBoundary";
+const Jobs = lazy(() => import("./pages/Jobs"));
+const JobDetails = lazy(() => import("./pages/JobDetails"));
+const Login = lazy(() => import("./pages/Login"));
+const About = lazy(() => import("./pages/About"));
+const FAQ = lazy(() => import("./pages/FAQ"));
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const Profile = lazy(() => import("./pages/Profile"));
+const Roadmap = lazy(() => import("./pages/Roadmap"));
+const SavedJobs = lazy(() => import("./pages/SavedJobs"));
+const EmployerDashboard = lazy(() => import("./pages/EmployerDashboard"));
+const AdminDashboard = lazy(() => import("./pages/AdminDashboard"));
+const NotFound = lazy(() => import("./pages/NotFound"));
 
 function App() {
+  const { pathname } = useLocation();
+  useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
   return (
     <div className="min-h-screen flex flex-col bg-bg text-text">
       <Toaster
@@ -34,6 +38,8 @@ function App() {
       <Navbar />
 
       <main className="flex-1">
+        <RouteErrorBoundary key={pathname}>
+          <Suspense fallback={<p className="p-8 text-muted" role="status">Loading page...</p>}>
         <Routes>
           {/* සැමට විවෘත */}
           <Route path="/" element={<Home />} />
@@ -42,6 +48,7 @@ function App() {
           <Route path="/login" element={<Login />} />
           <Route path="/about" element={<About />} />
           <Route path="/faq" element={<FAQ />} />
+          <Route path="/paths" element={<Roadmap publicOnly />} />
 
           {/* Student ට පමණයි */}
           <Route
@@ -100,6 +107,8 @@ function App() {
           {/* 404 සැමවිටම අවසානයට */}
           <Route path="*" element={<NotFound />} />
         </Routes>
+          </Suspense>
+        </RouteErrorBoundary>
       </main>
 
       <Footer />
