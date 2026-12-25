@@ -8,20 +8,38 @@ export async function checkLocalDB() {
   await db.collection("jobs").findOne({}, { projection: { _id: 1 }, timeoutMS: 3000 });
 }
 
+export const disconnectDB = () => mongoose.disconnect();
+
+let connectionAttempt;
+
 export const connectDB = async () => {
-  try {
-    await mongoose.connect(process.env.MONGO_URI, process.env.DB_MODE === "local" ? { serverSelectionTimeoutMS: 15000 } : {});
-    if (process.env.DB_MODE === "local") {
-      await checkLocalDB();
-    }
+  if (!connectionAttempt && mongoose.connection.readyState === 1) return;
 
-    console.log("MongoDB connected ✅");
-  } catch {
-    await mongoose.disconnect().catch(() => {});
-    console.error(
-      "MongoDB connection failed. Check database configuration and network access."
-    );
+  if (!connectionAttempt) {
+    connectionAttempt = (async () => {
+      try {
+        await mongoose.connect(
+          process.env.MONGO_URI,
+          process.env.DB_MODE === "local" ? { serverSelectionTimeoutMS: 15000 } : {}
+        );
+        if (process.env.DB_MODE === "local") {
+          await checkLocalDB();
+        }
 
-    process.exit(1);
+        console.log("MongoDB connected ✅");
+      } catch (error) {
+        try {
+          await mongoose.disconnect();
+        } catch {
+          console.error("MongoDB cleanup failed after a connection error.");
+        }
+        console.error("MongoDB connection failed. Check database configuration and network access.");
+        throw error;
+      }
+    })().finally(() => {
+      connectionAttempt = undefined;
+    });
   }
+
+  return connectionAttempt;
 };

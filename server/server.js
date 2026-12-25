@@ -1,9 +1,35 @@
 import dns from "node:dns";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import express from "express";
+import cors from "cors";
 import dotenv from "dotenv";
 import { validateEnvironment } from "./config/env.js";
 
-async function startServer() {
+const app = express();
+let connectDB;
+let disconnectDB;
+let checkLocalDB;
+let config;
+let initializationError;
+
+app.use(cors());
+app.use(express.json());
+app.use(async (req, res, next) => {
+  await initialization;
+  if (initializationError) {
+    return res.status(503).json({ message: "Service initialization failed. Try again." });
+  }
+
+  try {
+    await connectDB();
+    next();
+  } catch {
+    res.status(503).json({ message: "Service temporarily unavailable. Try again." });
+  }
+});
+
+async function initializeApplication() {
   // Load environment variables.
   const result = dotenv.config({
     path: fileURLToPath(new URL("./.env", import.meta.url)),
@@ -13,36 +39,30 @@ async function startServer() {
 
   // Allow process-level environment variables for Docker.
   if (result.error && result.error.code !== "ENOENT") {
-    console.error(
-      "Could not read server environment configuration."
-    );
-
-    process.exit(1);
+    console.error("Could not read server environment configuration.");
+    throw new Error("Could not read server environment configuration.");
   }
 
   // Existing host workflow defaults to Atlas. Docker explicitly sets the mode.
   process.env.DB_MODE ??= "cloud";
 
   // Validate environment before initializing the application.
-  let config;
-
   try {
     config = validateEnvironment();
   } catch (error) {
     console.error(error.message);
-    process.exit(1);
+    throw error;
   }
 
   console.log(`Environment configuration validated (${process.env.DB_MODE} database mode)`);
 
-  // Use Docker DNS for local service discovery; preserve the Atlas SRV setup.
-  if (process.env.DB_MODE === "cloud") dns.setServers(["8.8.8.8", "1.1.1.1"]);
+  // Vercel must use its platform resolver for Atlas SRV lookups.
+  if (process.env.DB_MODE === "cloud" && process.env.VERCEL !== "1") {
+    dns.setServers(["8.8.8.8", "1.1.1.1"]);
+  }
 
   // Load modules only after environment validation.
-  const { default: express } = await import("express");
-  const { default: cors } = await import("cors");
-
-  const { connectDB, checkLocalDB } = await import("./config/db.js");
+  ({ connectDB, disconnectDB, checkLocalDB } = await import("./config/db.js"));
   const { default: Job } = await import("./models/Job.js");
 
   const { default: applicationRoutes } =
@@ -59,12 +79,6 @@ async function startServer() {
 
   const { default: adminRoutes } =
     await import("./routes/adminRoutes.js");
-
-  const app = express();
-
-  // Middleware
-  app.use(cors());
-  app.use(express.json());
 
   // API health endpoint
   app.get("/", async (req, res) => {
@@ -151,29 +165,48 @@ async function startServer() {
 
   // Administrator routes
   app.use("/api/admin", adminRoutes);
+}
 
-  // Connect to MongoDB before accepting requests.
-  await connectDB();
+const initialization = initializeApplication().catch((error) => {
+  initializationError = error;
+  console.error("Server initialization failed. Check configuration and dependencies.");
+});
+await initialization;
 
-  // Start backend server.
+async function startServer() {
+  await initialization;
+  if (initializationError) {
+    process.exitCode = 1;
+    return;
+  }
+
+  try {
+    await connectDB();
+  } catch {
+    process.exitCode = 1;
+    return;
+  }
+
   const server = app.listen(config.port, () => {
-    console.log(
-      `Server running on http://localhost:${config.port}`
-    );
+    console.log(`Server running on http://localhost:${config.port}`);
   });
 
-  // Handle server startup errors safely.
-  server.on("error", () => {
+  server.on("error", async () => {
     console.error("Server could not listen. Check PORT.");
-    process.exit(1);
+    try {
+      await disconnectDB();
+    } catch {
+      console.error("MongoDB cleanup failed after a server startup error.");
+    }
+    process.exitCode = 1;
   });
 }
 
-// Initialize the application.
-startServer().catch(() => {
-  console.error(
-    "Server startup failed. Check configuration and dependencies."
-  );
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  startServer().catch(() => {
+    console.error("Server startup failed. Check configuration and dependencies.");
+    process.exitCode = 1;
+  });
+}
 
-  process.exit(1);
-});
+export default app;
