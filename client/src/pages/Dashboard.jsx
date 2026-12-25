@@ -1,3 +1,5 @@
+import { useState } from "react";
+import StatCard from "../components/ui/StatCard";
 import { Link } from "react-router-dom";
 import { Inbox, Clock, CheckCircle2, XCircle, FileText } from "lucide-react";
 import { apiFetch } from "../lib/api";
@@ -15,6 +17,7 @@ const loadApplications = async signal => requireRecords(await apiFetch("/api/app
 
 function Dashboard() {
   useTitle("My Applications");
+  const [filter,setFilter]=useState("");
   const { status, data: applications, retry } = useRemoteData("applications", loadApplications);
   if (status !== "ready") return <div className="px-4"><LoadState status={status} label="applications" onRetry={retry} /></div>;
 
@@ -28,21 +31,16 @@ function Dashboard() {
     { label: "Rejected", value: count("rejected"), icon: XCircle, color: "text-danger" },
   ];
 
+  const shown=applications.filter(a=>!filter||a.status===filter);
   return (
-    <div className="max-w-4xl mx-auto px-4 py-8">
-      <h1 className="text-3xl font-bold">My Applications</h1>
-      <p className="text-muted mt-1 mb-6">Track every application in one place.</p>
-
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-8">
-        {stats.map(({ label, value, icon: Icon, color }) => (
-          <Card key={label} className="!p-4">
-            <Icon size={20} className={color} />
-            <p className="text-2xl font-bold mt-2">{value}</p>
-            <p className="text-xs text-muted">{label}</p>
-          </Card>
-        ))}
-      </div>
-
+    <div className="wrap page desk">
+      <div className="desk-header"><div><h1>My <em>applications</em></h1>
+        <p>Track your applications from submission to decision.</p></div><Button to="/jobs">Find jobs</Button></div>
+      <div className="metrics my-6">{stats.map(stat=><StatCard key={stat.label} {...stat}/>)}</div>
+      <div className="between"><h2>Application history</h2><select value={filter} onChange={e=>setFilter(e.target.value)} aria-label="Filter by status">
+        <option value="">All statuses</option>{stats.slice(1).map(s=><option key={s.label} value={s.label.toLowerCase()}>{s.label}</option>)}
+      </select></div>
+      {applications.length>0&&shown.length===0&&<Card>No applications with this status.</Card>}
       {applications.length === 0 ? (
         <EmptyState
           icon={Inbox}
@@ -53,8 +51,8 @@ function Dashboard() {
           }
         />
       ) : (
-        <div className="space-y-3">
-          {applications.map((app) => (
+        <div className="records">
+          {shown.map((app) => (
             <Card key={app._id} className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0 break-words">
                 {app.job?._id ? (
@@ -62,7 +60,7 @@ function Dashboard() {
                 ) : <p className="font-semibold">Job removed</p>}
                 <p className="text-sm text-muted">{app.job?.company}</p>
                 <p className="text-xs text-muted mt-1">
-                  Applied on {new Date(app.createdAt).toLocaleDateString()}
+                  Applied on {new Date(app.createdAt).toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"})}
                 </p>
               </div>
               <Badge tone={statusTone[app.status]}>{app.status}</Badge>

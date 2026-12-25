@@ -1,4 +1,8 @@
-import { Target, Eye, Users } from "lucide-react";
+import { ArrowRight, Users, CheckCircle2 } from "lucide-react";
+import { useAuth } from "../context/useAuth";
+import { paths } from "../lib/paths";
+import Button from "../components/ui/Button";
+import Summit from "../components/Summit";
 import { useTitle } from "../lib/useTitle";
 import Card from "../components/ui/Card";
 
@@ -13,52 +17,19 @@ const team = [
 function About() {
   useTitle("About");
 
-  return (
-    <div className="max-w-4xl mx-auto px-4 py-12 space-y-10">
-      <div className="text-center">
-        <h1 className="text-4xl font-bold">About TalentBridge LK</h1>
-        <p className="text-muted mt-3">
-          A student-focused platform that combines internships, entry-level jobs and career guidance in one place.
-        </p>
-      </div>
-
-      <div className="grid gap-4 md:grid-cols-2">
-        <Card>
-          <Target className="text-brand-400 mb-3" />
-          <h2 className="font-semibold text-lg mb-1">Our mission</h2>
-          <p className="text-sm text-muted">
-            Help university students and fresh graduates in Sri Lanka find opportunities that match their skills and
-            prepare for the ones they are not yet ready for.
-          </p>
-        </Card>
-        <Card>
-          <Eye className="text-brand-400 mb-3" />
-          <h2 className="font-semibold text-lg mb-1">Our vision</h2>
-          <p className="text-sm text-muted">
-            A trusted hub that bridges the gap between academic learning and employment readiness.
-          </p>
-        </Card>
-      </div>
-
-      <div>
-        <h2 className="text-2xl font-bold mb-4 flex items-center gap-2">
-          <Users className="text-brand-400" /> Our team
-        </h2>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {team.map((m) => (
-            <Card key={m.name}>
-              <p className="font-semibold">{m.name}</p>
-              <p className="text-sm text-muted">{m.role}</p>
-            </Card>
-          ))}
-        </div>
-        <p className="text-sm text-muted mt-4">
-          Second-year Bachelor of Software Engineering students, Faculty of Engineering Technology, The Open University
-          of Sri Lanka.
-        </p>
-      </div>
+  const { role } = useAuth();
+  return <div className="wrap page about">
+    <div className="intro">
+      <span className="eyebrow">About TalentBridge LK</span>
+      <h1>Connecting Sri Lankan <em>talent</em> with <em>opportunity</em></h1>
+      <p>We built TalentBridge LK to help students find a first role and understand what employers are looking for.</p>
     </div>
-  );
+    <section className="callout"><div><h2>Our mission</h2><p>Make the move from campus to work easier. Start with a real vacancy, compare the required skills with your own and follow a practical learning path to close the gaps.</p>
+      <Button to="/jobs">Explore jobs <ArrowRight size={16}/></Button></div><Summit/></section>
+    <section className="between"><div><h2>Career paths</h2><p>Each path includes four milestones and a portfolio project.</p></div><Button variant="secondary" to={role==="student"?"/roadmap":"/paths"}>Open roadmap <ArrowRight size={16}/></Button></section>
+    <div className="track-links">{paths.map(p=><div key={p.name}><CheckCircle2 size={18}/>{p.name}</div>)}</div>
+    <section><h2><Users size={21}/>Our team</h2><p>Software Engineering students at The Open University of Sri Lanka.</p>
+    <div className="team">{team.map(m=><Card key={m.name}><strong>{m.name}</strong><p>{m.role}</p></Card>)}</div></section>
+  </div>;
 }
-
 export default About;

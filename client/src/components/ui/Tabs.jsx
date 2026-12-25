@@ -1,6 +1,6 @@
 function Tabs({ tabs, active, onChange }) {
   return (
-    <div className="flex gap-1 border-b border-border overflow-x-auto overflow-y-hidden" role="tablist">
+    <div className="tb-tabs flex gap-1 border-b border-border overflow-x-auto overflow-y-hidden" role="tablist">
       {tabs.map((t) => (
         <button
           key={t.id}

@@ -1,41 +1,39 @@
 import { useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Search, GraduationCap, Briefcase, CircleHelp } from "lucide-react";
 import { useTitle } from "../lib/useTitle";
 
-const faqs = [
-  { q: "What is TalentBridge LK?", a: "A platform for Sri Lankan students and graduates to find internships and entry-level jobs, with a career roadmap for missing skills." },
-  { q: "Is it free to use?", a: "Yes. Creating an account and applying for jobs is free for students." },
-  { q: "Why do I need to upload a CV?", a: "Your CV is sent to the employer when you apply, so it is required before applying." },
-  { q: "How does the skill match work?", a: "We compare the skills on your profile with the skills a job requires, then show what you have and what to learn." },
-  { q: "How do I post a job as an employer?", a: "Register as an Employer, open the Employer dashboard and fill in the job form." },
+const groups = [
+  {name:"Students & interns", icon:GraduationCap, entries:[
+    ["How do I create a student account?","Choose Log in, then Create an account. Confirm your email if prompted. Sign in and choose Student / Job seeker during setup. Add your education, skills and CV under My profile."],
+    ["Can I look for jobs without signing in?","Yes. Browse jobs, use filters and explore career paths as a visitor. Sign in as a student to save a job, compare skills or apply."],
+    ["How do I apply for an internship?","Upload a CV under My profile. Open Jobs & Interns, choose Internship and select a listing. Click Apply Now once. You can apply only to open listings."],
+    ["Which CV formats are accepted?","Use a PDF of up to 2 MB. Open My profile to upload a replacement or review your saved file."],
+    ["Where can I track my applications?","Open Applications and filter by pending, shortlisted, accepted or rejected. Shortlisted means the employer is considering your application."],
+    ["How does my career roadmap work?","Select a path and open each skill for an exercise and a resource. Student roadmaps also compare profile skills with open jobs. Local checkmarks do not update your profile."]
+  ]},
+  {name:"Employers",icon:Briefcase,entries:[
+    ["How do I register my company?","Create an account, sign in and select Employer during account setup. Enter your company name."],
+    ["How do I publish a vacancy?","Open Employer, choose Post a job, enter the job details and skills, then select Post job."],
+    ["Can I edit an open job?","Choose Edit under My jobs to update details, including work mode and technology category."],
+    ["How can I review applicants?","Select Applicants on a job. View available CVs and shortlist or reject pending applications. Acceptance and rejection are final decisions."],
+    ["What happens if I close or delete a job?","Closing stops new applications and keeps existing ones available for review. Deletion permanently removes the job, its applications and students’ saved references."]
+  ]}
 ];
-
-function FAQ() {
-  useTitle("FAQ");
-  const [open, setOpen] = useState(0);
-
-  return (
-    <div className="max-w-2xl mx-auto px-4 py-12">
-      <h1 className="text-4xl font-bold text-center">Frequently asked questions</h1>
-      <p className="text-muted text-center mt-2 mb-8">Need help? Start here.</p>
-
-      <div className="space-y-3">
-        {faqs.map((f, i) => (
-          <div key={f.q} className="bg-surface border border-border rounded-xl">
-            <button
-              onClick={() => setOpen(open === i ? null : i)}
-              aria-expanded={open === i}
-              className="w-full flex items-center justify-between gap-3 text-left px-5 py-4 font-medium"
-            >
-              {f.q}
-              <ChevronDown size={18} className={`shrink-0 transition ${open === i ? "rotate-180" : ""}`} />
-            </button>
-            {open === i && <p className="px-5 pb-4 text-sm text-muted">{f.a}</p>}
-          </div>
-        ))}
-      </div>
-    </div>
-  );
+export default function FAQ(){
+  useTitle("Help & FAQ");
+  const [query,setQuery]=useState("");
+  const [group,setGroup]=useState(0);
+  const [open,setOpen]=useState([groups[0].entries[0][0]]);
+  const matches=groups.map(g=>g.entries.filter(pair=>pair.join(" ").toLowerCase().includes(query.trim().toLowerCase())));
+  const results=matches[group];
+  const all=results.every(([q])=>open.includes(q));
+  return <section className="wrap page help">
+    <div className="intro"><span className="eyebrow"><CircleHelp size={14}/> Help centre</span><h1>Frequently asked <em>questions</em></h1>
+      <p>Find answers about accounts, applications and hiring.</p></div>
+    <div className="find"><Search size={18}/><input aria-label="Search questions or answers" type="search" placeholder="Search questions or answers" value={query} onChange={e=>setQuery(e.target.value)}/></div>
+    <div className="switches">{groups.map(({name,icon:Icon},i)=><button key={name} aria-pressed={i===group} onClick={()=>{setGroup(i);setOpen([matches[i][0]?.[0]]);}}><Icon size={18}/>{name}<span>{matches[i].length}</span></button>)}</div>
+    <div className="between"><h2>{groups[group].name}</h2>{results.length>0&&<button onClick={()=>setOpen(all?[]:results.map(([q])=>q))}>{all?"Collapse all":"Expand all"}</button>}</div>
+    {results.length===0&&<p>No matches here. Try the other tab or clear your search.</p>}
+    {results.map(([q,a])=><div className="answer" key={q}><button aria-expanded={open.includes(q)} onClick={()=>setOpen(open.includes(q)?open.filter(s=>s!==q):[...open,q])}><CircleHelp size={18}/>{q}<ChevronDown size={18}/></button>{open.includes(q)&&<p>{a}</p>}</div>)}
+  </section>;
 }
-
-export default FAQ;

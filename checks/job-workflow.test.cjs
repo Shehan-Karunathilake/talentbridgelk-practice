@@ -114,3 +114,22 @@ test("Repeat decision sends one email", async () => {
 });
 test("Invalid ID rejected", async () => assert.equal((await setup()(close, {}, "bad")).code, 400));
 test("Students cannot manage jobs", async () => assert.equal((await setup()(edit, valid, id, "student")).code, 403));
+
+test("Employers can set and clear optional job filters", async () => {
+  const r = await setup()(create, { ...valid, workMode:"Remote", category:"Data" });
+  assert.equal(r.code, 201);
+  assert.equal(r.data.workMode, "Remote");
+  assert.equal(r.data.category, "Data");
+  const updated = await setup()(edit, { workMode:"", category:"" });
+  assert.equal(updated.code, 200);
+  assert.equal(updated.data.workMode, "");
+  assert.equal(updated.data.category, "");
+});
+
+test("Invalid job categories and work modes fail before saving", async () => {
+  for (const fields of [{category:"Accounting"}, {workMode:["Remote"]}]) {
+    const r = await setup()(create, { ...valid, ...fields });
+    assert.equal(r.code, 400);
+    assert.deepEqual(r.calls, []);
+  }
+});

@@ -57,8 +57,8 @@ function SavedJobsContent() {
   }
 
   return (
-    <div className="max-w-6xl mx-auto px-4 py-8">
-      <h1 className="text-3xl font-bold">Saved jobs</h1>
+    <div className="wrap page">
+      <h1 className="text-3xl font-bold">Saved <em>jobs</em></h1>
       <p className="text-muted mt-1 mb-6">Jobs you bookmarked to review later.</p>
       {error ? (
         <div className="flex flex-wrap items-center gap-3" role="alert">
@@ -73,7 +73,7 @@ function SavedJobsContent() {
           action={<Button to="/jobs">Browse jobs</Button>}
         />
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="job-grid three saved">
           {jobs.map(job => (
             <div key={job._id} className="min-w-0">
               <JobCard job={job} />

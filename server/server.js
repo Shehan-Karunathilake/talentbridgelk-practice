@@ -73,16 +73,21 @@ async function startServer() {
   // Retrieve open jobs with search and filtering.
   app.get("/api/jobs", async (req, res) => {
     try {
-      const { type, location, search, page } = req.query;
+      const { type, location, search, page, workMode, category, sort } = req.query;
       // Treat all filters as bounded scalar values, never as MongoDB operators.
-      if ([type, location, search, page].some(value => value !== undefined && typeof value !== "string") ||
+      if ([type, location, search, page, workMode, category, sort].some(value => value !== undefined && typeof value !== "string") ||
           (type && !["internship", "job", "part-time"].includes(type)) ||
+          (workMode && !["On-site","Hybrid","Remote"].includes(workMode)) ||
+          (category && !["Frontend","Backend","Full stack","Mobile","Data","Machine learning","DevOps","Design","QA","Security","Other"].includes(category)) ||
+          (sort && !["latest","oldest","stipend"].includes(sort)) ||
           (location && location.length > 100) || (search && search.length > 100) ||
           (page !== undefined && (!/^[1-9][0-9]{0,2}$/.test(page) || Number(page) > 200))) {
         return res.status(400).json({ message: "Invalid job filters or page." });
       }
       const filter = { isOpen: true };
       if (type) filter.type = type;
+      if (workMode) filter.workMode = workMode;
+      if (category) filter.category = category;
       if (location?.trim()) filter.location = location.trim();
       if (search?.trim()) {
         // Search for literal text, not a user-provided regular expression.
@@ -92,9 +97,9 @@ async function startServer() {
 
       const pageNumber = Number(page || 1);
       const pageSize = 24;
-      const fields = "_id title company location type stipend skills isOpen createdAt";
+      const fields = "_id title company location type workMode category stipend skills isOpen createdAt";
       const jobs = await Job.find(filter, fields)
-        .sort({ createdAt: -1, _id: -1 })
+        .sort(sort === "stipend" ? { stipend: -1, _id: -1 } : sort === "oldest" ? { createdAt: 1, _id: 1 } : { createdAt: -1, _id: -1 })
         .skip(page === undefined ? 0 : (pageNumber - 1) * pageSize)
         .limit(page === undefined ? 100 : pageSize + 1)
         .maxTimeMS(5000)
@@ -113,7 +118,7 @@ async function startServer() {
       return res.status(400).json({ message: "Invalid job ID" });
     }
     try {
-      const job = await Job.findById(req.params.id, "_id title company location type stipend skills isOpen createdAt")
+      const job = await Job.findById(req.params.id, "_id title company location type workMode category stipend skills isOpen createdAt")
         .maxTimeMS(5000).lean();
       if (!job) return res.status(404).json({ message: "Job not found" });
       res.json(job);

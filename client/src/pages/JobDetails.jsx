@@ -130,7 +130,7 @@ function JobDetailsContent({ id, auth }) {
     }
   };
 
-  if (error) return <div className="max-w-3xl mx-auto px-4 py-8">
+  if (error) return <div className="detail wrap page">
     <Link to="/jobs" className="text-brand-400 hover:underline">Back to jobs</Link>
     <LoadState status="error" label="job details" onRetry={() => { setError(null); setJobRevision(n => n + 1); }} />
   </div>;
@@ -145,18 +145,18 @@ function JobDetailsContent({ id, auth }) {
     : "bg-danger";
 
   return (
-    <div className="max-w-3xl mx-auto px-4 py-8">
+    <div className="detail wrap page">
       <Link to="/jobs" className="inline-flex items-center gap-1 text-sm text-brand-400 hover:underline">
         <ArrowLeft size={16} /> Back to jobs
       </Link>
 
-      <Card className="mt-4">
+      <Card className="mt-4 detail-top">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold">{job.title}</h1>
             <p className="text-muted mt-1">{job.company}</p>
           </div>
-          <Badge tone="brand">{job.type}</Badge>
+          <div className="flex flex-wrap gap-2"><Badge tone="brand">{job.type}</Badge>{job.workMode && <Badge>{job.workMode}</Badge>}{job.category && <Badge>{job.category}</Badge>}</div>
         </div>
 
         <div className="flex flex-wrap gap-5 mt-4 text-sm text-muted">
@@ -166,7 +166,7 @@ function JobDetailsContent({ id, auth }) {
           </span>
           <span className="inline-flex items-center gap-1.5">
             <Banknote size={16} className="text-brand-400" />
-            {job.stipend ? `Rs. ${job.stipend.toLocaleString()}` : "Stipend not specified"}
+            {Number.isFinite(job.stipend) ? `LKR ${job.stipend.toLocaleString("en-US")}` : "Pay not listed"}
           </span>
         </div>
 
@@ -232,7 +232,7 @@ function JobDetailsContent({ id, auth }) {
         </Card>
       )}
 
-      <div className="mt-6 space-y-3">
+      <div className="mt-6 space-y-3 panel">
         {loading ? (
           <p className="text-sm text-muted">Checking account access...</p>
         ) : !user ? (

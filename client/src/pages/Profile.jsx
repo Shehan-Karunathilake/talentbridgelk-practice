@@ -119,8 +119,8 @@ function ProfileForm({ user }) {
   };
 
   return (
-    <div className="max-w-xl mx-auto px-4 py-10">
-      <h1 className="text-3xl font-bold">My Profile</h1>
+    <div className="wrap page profile">
+      <h1 className="text-3xl font-bold">My <em>profile</em></h1>
       <p className="text-muted mt-1 mb-6">Your skills help us match you with the right jobs.</p>
 
       {loadState === "loading" && <Card><p role="status">Loading your profile...</p></Card>}
@@ -131,8 +131,9 @@ function ProfileForm({ user }) {
         </Card>
       )}
       {loadState === "ready" && (
-      <form onSubmit={handleSubmit} className="space-y-5">
+      <form onSubmit={handleSubmit} className="profile-grid">
         <Card className="space-y-4">
+          <h2>Education & skills</h2>
           <Input id="name" name="name" label="Full name" maxLength={150} value={form.name} onChange={handleChange} disabled={busy} required />
           <Input id="degree" name="degree" label="Degree (e.g. BSE)" maxLength={150} value={form.degree} onChange={handleChange} disabled={busy} required />
           <Input id="university" name="university" label="University" maxLength={150} value={form.university} onChange={handleChange} disabled={busy} required />
@@ -145,6 +146,8 @@ function ProfileForm({ user }) {
             onChange={handleChange}
             disabled={busy}
           />
+          <div className="flex flex-wrap gap-2">{[...new Set(parseSkills())].slice(0,50).map(s=><span className="skill-tag" key={s}>{s}</span>)}</div>
+          <Button type="submit" disabled={busy}>{saving ? "Saving..." : "Save profile"}</Button>
         </Card>
 
         <Card>
@@ -165,9 +168,7 @@ function ProfileForm({ user }) {
           )}
         </Card>
 
-        <Button type="submit" size="lg" disabled={busy}>
-          {saving ? "Saving..." : "Save profile"}
-        </Button>
+
       </form>
       )}
     </div>

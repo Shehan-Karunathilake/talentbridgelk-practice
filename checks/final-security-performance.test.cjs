@@ -144,3 +144,21 @@ test("Added indexes match sorted listing, history and saved-job cleanup queries"
   assert.match(apps, /index\(\{ job: 1, studentId: 1 \}, \{ unique: true \}\)/);
   assert.match(profiles, /index\(\{ savedJobs: 1 \}\)/);
 });
+
+test("Mode and category filters apply before paginating by pay", async () => {
+  const { run, calls } = publicRoutes();
+  const res = await run("/api/jobs", { query: { page:"2", workMode:"Hybrid", category:"Data", sort:"stipend" } });
+  assert.equal(res.code, 200);
+  assert.deepEqual(plain(calls[0][1]), { isOpen:true, workMode:"Hybrid", category:"Data" });
+  assert.match(calls[0][2], /workMode category/);
+  assert.deepEqual(plain(calls[1]), ["sort", { stipend:-1, _id:-1 }]);
+  assert.deepEqual(plain(calls[2]), ["skip", 24]);
+});
+
+test("Reject unsupported or repeated listing filters", async () => {
+  for (const query of [{workMode:["Remote"]},{category:"Invalid"},{sort:"company"}]) {
+    const { run, calls } = publicRoutes();
+    assert.equal((await run("/api/jobs", { query })).code, 400);
+    assert.equal(calls.length, 0);
+  }
+});

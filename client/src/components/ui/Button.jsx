@@ -15,7 +15,7 @@ const sizes = {
 };
 
 function Button({ variant = "primary", size = "md", className = "", children, to, ...props }) {
-  const classes = `inline-flex items-center justify-center gap-2 rounded-lg font-semibold transition disabled:opacity-50 disabled:cursor-not-allowed ${variants[variant]} ${sizes[size]} ${className}`;
+  const classes = `tb-button tb-${variant} inline-flex items-center justify-center gap-2 rounded-lg font-semibold transition disabled:opacity-50 disabled:cursor-not-allowed ${variants[variant]} ${sizes[size]} ${className}`;
   if (to !== undefined) return <Link to={to} className={classes} {...props}>{children}</Link>;
   return <button className={classes} {...props}>{children}</button>;
 }

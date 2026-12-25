@@ -21,6 +21,10 @@ function jobFields(body, partial = false) {
       fields[key] = value.trim();
     } else if (key === "type" && ["internship", "job", "part-time"].includes(value)) {
       fields.type = value;
+    } else if (key === "workMode" && ["","On-site","Hybrid","Remote"].includes(value)) {
+      fields.workMode = value;
+    } else if (key === "category" && ["","Frontend","Backend","Full stack","Mobile","Data","Machine learning","DevOps","Design","QA","Security","Other"].includes(value)) {
+      fields.category = value;
     } else if (key === "stipend" && Number.isFinite(value) && value >= 0) {
       fields.stipend = value;
     } else if (key === "skills" && Array.isArray(value)) {

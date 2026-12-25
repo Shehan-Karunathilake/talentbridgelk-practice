@@ -1,3 +1,6 @@
+import { Eye, EyeOff, ArrowLeft, GraduationCap, Briefcase, ShieldCheck } from "lucide-react";
+import Summit from "../components/Summit";
+import { Link } from "react-router-dom";
 import { useState } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import { destinationForRole } from "../lib/sessionLifecycle";
@@ -19,6 +22,8 @@ function Login() {
   const [accountRole, setAccountRole] = useState("student");
   const [companyName, setCompanyName] = useState("");
   const [isRegister, setIsRegister] = useState(false);
+  const [showPassword,setShowPassword]=useState(false);
+  const [audience,setAudience]=useState("Student");
   const [busy, setBusy] = useState(false);
 
   async function handleSubmit(e) {
@@ -83,8 +88,9 @@ function Login() {
   }
 
   return (
-    <div className="max-w-md mx-auto px-4 py-16">
-      <Card className="p-8">
+    <div className="wrap page auth">
+      <Link className="back" to="/"><ArrowLeft size={16}/> Back to home</Link>
+      <div className="auth-grid"><Card className="auth-form">
         {loading ? (
           <p className="text-muted" role="status">Checking your account...</p>
         ) : ["error", "expired"].includes(profileStatus) ? (
@@ -126,26 +132,39 @@ function Login() {
           <>
             <h1 className="text-2xl font-bold">{isRegister ? "Create your account" : "Welcome back"}</h1>
             <p className="text-muted text-sm mt-1 mb-6">
-              {isRegister ? "Create your login first, then choose your account type." : "Sign in to continue."}
+              {isRegister ? "Create your login first, then choose your account type." : "Your account determines which dashboard opens."}
             </p>
+            <div className="switches" aria-label="Account type">
+              {[[ "Student",GraduationCap],["Employer",Briefcase],["Admin",ShieldCheck]].slice(0,isRegister?2:3).map(([name,Icon])=>
+                <button key={name} disabled={busy} type="button" aria-pressed={audience===name}
+                  onClick={()=>{setAudience(name);setAccountRole(name==="Employer"?"employer":"student");}}><Icon size={15}/>{name}</button>)}
+            </div>
             <form onSubmit={handleSubmit} className="space-y-4">
-              <Input id="email" label="Email" type="email" required autoComplete="email"
+              <Input id="email" label="Email address" placeholder="you@example.com" type="email" required autoComplete="email"
                 disabled={busy} value={email} onChange={(e) => setEmail(e.target.value)} />
-              <Input id="password" label="Password (min 6 characters)" type="password"
+              <div className="password"><Input id="password" label={isRegister?"Password (at least 6 characters)":"Password"} type={showPassword?"text":"password"} placeholder="Enter your password"
                 required minLength={isRegister ? 6 : undefined}
                 autoComplete={isRegister ? "new-password" : "current-password"}
                 disabled={busy} value={password} onChange={(e) => setPassword(e.target.value)} />
+                <button type="button" aria-label={showPassword?"Hide password":"Show password"} onClick={()=>setShowPassword(!showPassword)}>{showPassword?<EyeOff size={18}/>:<Eye size={18}/>}</button>
+              </div>
               <Button type="submit" className="w-full" disabled={busy}>
                 {busy ? "Please wait..." : isRegister ? "Register" : "Sign in"}
               </Button>
             </form>
-            <button type="button" disabled={busy} onClick={() => setIsRegister(!isRegister)}
+            {audience==="Admin" ? <p className="text-sm text-muted mt-5">Use an existing administrator account.</p> : <button type="button" disabled={busy} onClick={() => {setShowPassword(false);setIsRegister(!isRegister);}}
               className="mt-5 text-sm text-brand-400 hover:underline">
               {isRegister ? "Have an account? Sign in" : "New here? Create an account"}
-            </button>
+            </button>}
           </>
         )}
       </Card>
+      <aside className="auth-art">
+        <span className="eyebrow">TalentBridge LK</span>
+        <h2>{audience==="Admin"?"Platform oversight":audience==="Employer"?"Find your next hire":"From campus to career"}</h2>
+        <p>{audience==="Admin"?"Manage listings and review registered users with an existing administrator account.":audience==="Employer"?"Post opportunities, review CVs and manage hiring decisions.":"Compare your skills with open roles and follow a path built around your goals."}</p>
+        <Summit/>
+      </aside></div>
     </div>
   );
 }

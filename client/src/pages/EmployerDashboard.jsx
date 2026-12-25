@@ -1,3 +1,4 @@
+import { modes, categories } from "../lib/listingOptions";
 import { useCallback, useState } from "react";
 import toast from "react-hot-toast";
 import { Briefcase, Users, Trash2, FileText, Clock, CheckCircle2, XCircle, Inbox } from "lucide-react";
@@ -16,13 +17,14 @@ import StatCard from "../components/ui/StatCard";
 import EmptyState from "../components/EmptyState";
 import { statusTone } from "../components/ui/statusTone";
 
-const emptyForm = { title: "", company: "", location: "", type: "internship", stipend: "", skills: "" };
+const emptyForm = { workMode: "", category: "", title: "", company: "", location: "", type: "internship", stipend: "", skills: "" };
 const selectClass = "w-full px-4 py-2.5 rounded-lg bg-surface-2 border border-border text-text";
 
 const loadJobs = async signal => requireRecords(await apiFetch("/api/employer/jobs", { signal }));
 
 function EmployerDashboard() {
   useTitle("Employer Dashboard");
+  const [query,setQuery]=useState("");
   const [editing, setEditing] = useState(null);
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState("jobs");
@@ -45,6 +47,7 @@ function EmployerDashboard() {
   const editJob = (job) => {
     setEditing(job._id);
     setForm({
+      workMode: job.workMode || "", category: job.category || "",
       title: job.title, company: job.company, location: job.location ?? "",
       type: job.type, stipend: job.stipend ?? "", skills: (Array.isArray(job.skills) ? job.skills : []).join(", "),
     });
@@ -71,7 +74,7 @@ function EmployerDashboard() {
     if (busy) return;
     let payload;
     try {
-      payload = normalizeJobForm(form, !!editing);
+      payload = { ...normalizeJobForm(form, !!editing), workMode: form.workMode, category: form.category };
     } catch (error) {
       toast.error(error.message);
       return;
@@ -87,6 +90,7 @@ function EmployerDashboard() {
       setEditing(null);
       toast.success(editing ? "Job updated" : "Job posted!");
       jobsRequest.retry();
+      setQuery("");
       setTab("jobs");
     } catch (err) {
       toast.error(err.message || "Could not confirm job save. Check My jobs before trying again.");
@@ -96,7 +100,7 @@ function EmployerDashboard() {
   };
 
   const viewApplicants = (job) => {
-    if (busy) return;
+    if (busy || !job) return;
     if (selectedId === job._id) applicantsRequest.retry();
     setSelectedJob(job);
     setStatusFilter("all");
@@ -143,26 +147,34 @@ function EmployerDashboard() {
   const count = (s) => applicantsReady ? applications.filter(a => a.status === s).length : "—";
   const visibleApps = statusFilter === "all" ? applications : applications.filter((a) => a.status === statusFilter);
 
+  const filtered=jobs.filter(j=>[j.title,j.company,j.location].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
   const tabs = [
     { id: "jobs", label: "My jobs", count: jobs.length },
-    { id: "post", label: editing ? "Edit job" : "Post a job" },
+    ...(tab==="post"?[{id:"post",label:editing?"Edit job":"New job"}]:[]),
     { id: "applicants", label: "Applicants", count: applicantsReady ? applications.length : undefined },
   ];
 
   return (
-    <div className="max-w-5xl mx-auto px-4 py-8 space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold">Employer Dashboard</h1>
-        <p className="text-muted">Post jobs and manage applicants.</p>
+    <div className="wrap page desk space-y-6">
+      <div className="desk-header"><div>
+        <h1>Employer <em>dashboard</em></h1>
+        <p className="text-muted">Post jobs and manage applicants.</p></div>
+        {tab!=="post"&&<Button disabled={busy} onClick={()=>setTab("post")}>+ Post a job</Button>}
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-        <StatCard icon={Briefcase} label="Jobs posted" value={jobs.length} />
-        <StatCard icon={Clock} label="Pending (selected job)" value={count("pending")} color="text-warning" />
+      {tab!=="applicants"?<div className="metrics admin-metrics">
+        <StatCard icon={Briefcase} label="Jobs posted" value={jobs.length}/>
+        <StatCard icon={CheckCircle2} label="Open" value={jobs.filter(j=>j.isOpen).length} color="text-success"/>
+        <StatCard icon={XCircle} label="Closed" value={jobs.filter(j=>!j.isOpen).length} color="text-warning"/>
+      </div>:<><select disabled={busy} className="vacancy-select" aria-label="Choose a vacancy" value={selectedId||""} onChange={e=>viewApplicants(jobs.find(j=>j._id===e.target.value))}>
+        <option disabled value="">Select a vacancy</option>{jobs.map(j=><option key={j._id} value={j._id}>{j.title} · {j.location} · {j.isOpen?"Open":"Closed"}</option>)}
+      </select><div className="metrics">
+        <StatCard icon={Briefcase} label="Applicants" value={applicantsReady ? applications.length : "—"} />
+        <StatCard icon={Clock} label="Pending" value={count("pending")} color="text-warning" />
         <StatCard icon={CheckCircle2} label="Shortlisted" value={count("shortlisted")} color="text-success" />
         <StatCard icon={CheckCircle2} label="Accepted" value={count("accepted")} color="text-info" />
         <StatCard icon={XCircle} label="Rejected" value={count("rejected")} color="text-danger" />
-      </div>
+      </div></>}
 
       <Tabs tabs={tabs} active={tab} onChange={(next) => {
         if (busy) return;
@@ -170,11 +182,14 @@ function EmployerDashboard() {
           setEditing(null);
           setForm(emptyForm);
         }
+        if(next==="applicants" && !selectedId && jobs.length) viewApplicants(jobs[0]);
         setTab(next);
       }} />
 
       {tab === "jobs" && (
-        <div className="space-y-3">
+        <div>
+          {jobs.length>0&&<input type="search" className="desk-search" placeholder="Search jobs, companies or locations" aria-label="Search your jobs" value={query} onChange={e=>setQuery(e.target.value)}/>}
+          <div className="records">
           {jobs.length === 0 ? (
             <EmptyState
               icon={Briefcase}
@@ -183,7 +198,7 @@ function EmployerDashboard() {
               action={<Button onClick={() => setTab("post")}>Post a job</Button>}
             />
           ) : (
-            jobs.map((job) => (
+            filtered.length===0?<Card>No matching jobs.</Card>:filtered.map((job) => (
               <Card key={job._id} className="flex flex-wrap items-center justify-between gap-4">
                 <div className="min-w-0 break-words">
                   <h3 className="font-semibold text-lg">{job.title}</h3>
@@ -191,7 +206,7 @@ function EmployerDashboard() {
                   <div className="flex flex-wrap gap-2 mt-2">
                     <Badge tone="brand">{job.type}</Badge>
                     <Badge tone={job.isOpen ? "success" : "neutral"}>{job.isOpen ? "Open" : "Closed"}</Badge>
-                    <Badge>{job.stipend ? `Rs. ${job.stipend.toLocaleString()}` : "No stipend"}</Badge>
+                    <Badge>{Number.isFinite(job.stipend) ? `LKR ${job.stipend.toLocaleString("en-US")}` : "Pay not listed"}</Badge>
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -209,7 +224,7 @@ function EmployerDashboard() {
               </Card>
             ))
           )}
-        </div>
+        </div></div>
       )}
 
       {tab === "post" && (
@@ -227,15 +242,17 @@ function EmployerDashboard() {
                   <option value="part-time">Part-time</option>
                 </select>
               </div>
+              <label className="field">Work mode<select name="workMode" value={form.workMode} onChange={handleChange} disabled={busy}><option value="">Not specified</option>{modes.map(m=><option key={m}>{m}</option>)}</select></label>
+              <label className="field">Technology category<select name="category" value={form.category} onChange={handleChange} disabled={busy}><option value="">Not specified</option>{categories.map(c=><option key={c}>{c}</option>)}</select></label>
               <Input id="stipend" name="stipend" label="Stipend (Rs.)" type="number" min="0" step="any" value={form.stipend} onChange={handleChange} disabled={busy} />
               <Input id="skills" name="skills" label="Skills (comma separated)" placeholder="React, HTML, CSS" value={form.skills} onChange={handleChange} disabled={busy} />
             </div>
             <Button type="submit" disabled={busy}>{busy ? "Saving..." : editing ? "Save changes" : "Post job"}</Button>
-            {editing && <Button type="button" disabled={busy} variant="ghost" onClick={() => {
+            <Button type="button" disabled={busy} variant="ghost" onClick={() => {
               setEditing(null);
               setForm(emptyForm);
               setTab("jobs");
-            }}>Cancel</Button>}
+            }}>Cancel</Button>
           </form>
         </Card>
       )}

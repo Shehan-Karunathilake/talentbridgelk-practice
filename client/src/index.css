@@ -1,26 +1,27 @@
 @import "tailwindcss";
+@import "./talent.css";
 
 @theme {
   /* Background layers (අඳුරේ සිට ආලෝකය දක්වා) */
-  --color-bg: #0b0b14;
-  --color-surface: #14141f;
-  --color-surface-2: #1d1d2e;
-  --color-border: #2e2e45;
+  --color-bg: #090912;
+  --color-surface: #141421;
+  --color-surface-2: #1c1c30;
+  --color-border: #303046;
 
   /* Brand purple */
-  --color-brand-400: #a78bfa;
+  --color-brand-400: #b69aff;
   --color-brand-500: #8b5cf6;
   --color-brand-600: #7c3aed;
   --color-brand-700: #6d28d9;
 
   /* Text (contrast ඉහළයි) */
   --color-text: #f4f4f8;
-  --color-muted: #a1a1b5;
+  --color-muted: #abaec5;
 
   /* Status */
-  --color-success: #22c55e;
+  --color-success: #50d5a1;
   --color-warning: #f59e0b;
-  --color-danger: #ef4444;
+  --color-danger: #ff828f;
   --color-info: #38bdf8;
 }
 
