@@ -180,3 +180,11 @@ test("Career demand is scoped to selected category", async () => {
   assert.equal(data.missing[0].skill, "Docker");
   assert.deepEqual(plain(calls[1][1]), {isOpen:true, category:"DevOps"});
 });
+
+test("Market progress counts unique required profile skills, not unrelated skills", async () => {
+  const {run}=setup({skills:["SQL","HTML"],jobs:[{skills:["sql","Apache Spark"]},{skills:["SQL","Snowflake"]}]});
+  const {data}=await run("get/summary/all");
+  assert.deepEqual(plain(data.matched),[{skill:"sql",jobsRequiring:2}]);
+  assert.equal(data.missing.length,2);
+  assert.equal(data.missing[0].resource.url,"https://spark.apache.org/docs/latest/");
+});

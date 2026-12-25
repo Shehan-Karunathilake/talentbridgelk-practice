@@ -74,12 +74,17 @@ router.get("/summary/all", requireAuth, requireRole("student"), async (req, res)
     const jobs = await Job.find(category ? { isOpen: true, category } : { isOpen: true }, "skills");
     const demand = new Map();
     let jobsWithSkills = 0;
+    const covered = new Map();
 
     for (const job of jobs) {
       const required = skillsByKey(job.skills);
       if (required.size) jobsWithSkills++;
       for (const [key, skill] of required) {
-        if (mine.has(key)) continue;
+        if (mine.has(key)) {
+          if (!covered.has(key)) covered.set(key, { skill, jobsRequiring: 0 });
+          covered.get(key).jobsRequiring++;
+          continue;
+        }
         if (!demand.has(key)) demand.set(key, { skill, jobsRequiring: 0, resource: resourceFor(key) });
         demand.get(key).jobsRequiring++;
       }
@@ -89,7 +94,7 @@ router.get("/summary/all", requireAuth, requireRole("student"), async (req, res)
       b.jobsRequiring - a.jobsRequiring || a.skill.toLowerCase().localeCompare(b.skill.toLowerCase())
     );
     res.set?.("Cache-Control", "private, no-store");
-    res.json({ mySkills: [...mine.values()], totalJobs: jobs.length, jobsWithSkills, missing });
+    res.json({ mySkills: [...mine.values()], totalJobs: jobs.length, jobsWithSkills, matched: [...covered.values()], missing });
   } catch {
     res.status(503).json({ message: "Could not load your roadmap. Try again." });
   }
@@ -113,6 +118,7 @@ router.get("/:jobId", requireAuth, requireRole("student"), async (req, res) => {
       else missing.push({ skill, resource: resourceFor(key) });
     }
     res.json({
+      jobTitle: job.title,
       matchPercent: required.size ? Math.round(100 * matched.length / required.size) : null,
       matched,
       missing,

@@ -7,6 +7,7 @@ import { apiFetch, API } from "../lib/api";
 import { readWithDeadline } from "../lib/remoteData";
 import LoadState from "../components/LoadState";
 import { useTitle } from "../lib/useTitle";
+import { learningResource } from "../lib/learningResource";
 import Card from "../components/ui/Card";
 import Badge from "../components/ui/Badge";
 import Button from "../components/ui/Button";
@@ -209,6 +210,7 @@ function JobDetailsContent({ id, auth }) {
             </p>
           )}
 
+          {gap.matchPercent !== null && <Button className="mt-4" variant="secondary" to={`/roadmap?job=${encodeURIComponent(id)}`}>View personalized roadmap</Button>}
           {gap.missing.length > 0 && (
             <div className="mt-4">
               <p className="font-semibold flex items-center gap-2 mb-2">
@@ -217,13 +219,9 @@ function JobDetailsContent({ id, auth }) {
               <ul className="space-y-1.5">
                 {gap.missing.map((m) => (
                   <li key={m.skill} className="text-sm">
-                    {m.resource ? (
-                      <a href={m.resource.url} target="_blank" rel="noreferrer" className="text-brand-400 hover:underline">
-                        {m.skill} →
-                      </a>
-                    ) : (
-                      <span className="text-muted">{m.skill}</span>
-                    )}
+                    <a href={learningResource(m.skill, m.resource).url} target="_blank" rel="noreferrer" className="text-brand-400 hover:underline">
+                      {m.skill} · {learningResource(m.skill, m.resource).label} →
+                    </a>
                   </li>
                 ))}
               </ul>

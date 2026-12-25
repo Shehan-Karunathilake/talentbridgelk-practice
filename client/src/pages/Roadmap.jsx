@@ -1,5 +1,6 @@
 import { useState, useRef, useCallback } from "react";
-import { Link } from "react-router-dom";
+import { learningResource } from "../lib/learningResource";
+import { Link, useSearchParams } from "react-router-dom";
 import { Map as MapIcon, Code2, Workflow, ChartNoAxesCombined, BrainCircuit, ChevronRight, CircleCheck, Circle, ExternalLink, X, Flag, ArrowRight, Check, Layers, Terminal, Braces, BookOpen } from "lucide-react";
 import { useAuth } from "../context/useAuth";
 import { apiFetch } from "../lib/api";
@@ -33,6 +34,10 @@ export default function Roadmap({publicOnly=false}) {
 }
 function LearningMap({studentId}) {
   useTitle("Career Roadmap");
+  const [params,setParams]=useSearchParams();
+  const jobId=studentId ? params.get("job") : null;
+  const loadJob=useCallback(signal=>apiFetch(`/api/roadmap/${encodeURIComponent(jobId)}`,{signal,cache:"no-store"}),[jobId]);
+  const job=useRemoteData(`${studentId}:${jobId}`,loadJob,{enabled:!!jobId});
   const [marketCategory,setMarketCategory]=useState("");
   const loadSummary=useCallback(signal=>summary(signal,marketCategory),[marketCategory]);
   const {status,data,retry}=useRemoteData(`${studentId}:${marketCategory}`,loadSummary,{enabled:!!studentId});
@@ -58,7 +63,15 @@ function LearningMap({studentId}) {
   }
   function inspect(skill) {setFocus(skill);modal.current.showModal();}
   return <div className="wrap page roadmap">
-    <div className="map-hero"><div><h1>Career <em>Roadmap</em></h1><p>{current.description}</p></div><Summit/></div>
+    <div className="map-hero"><div><h1>Career <em>Roadmap</em></h1><p>{jobId ? (job.status === "ready" ? `Build the skills required for ${job.data.jobTitle}.` : "Explore the skills required for your selected job.") : studentId ? "Discover skill gaps and build your career with personalized learning priorities." : current.description}</p></div><Summit/></div>
+    {studentId && <section className="panel market">
+      <div className="between"><h2>{jobId ? "Job-specific roadmap" : "Personalized career roadmap"}</h2><Button to="/jobs?sort=match">Recommended jobs</Button></div>
+      <p>Based on your saved profile skills and employer requirements, not browser checkmarks.</p>
+      <div className="roadmap-actions">{jobId ? <Button variant="secondary" onClick={()=>setParams({})}>All career demand</Button> : <label>Target career <select value={marketCategory} onChange={e=>setMarketCategory(e.target.value)}><option value="">All careers</option>{categories.map(c=><option key={c}>{c}</option>)}</select></label>}
+      <Button variant="secondary" onClick={jobId?job.retry:retry}>Refresh roadmap</Button></div>
+      {(jobId?job.status:status)!=="ready" ? <LoadState status={jobId?job.status:status} label="personalized roadmap" onRetry={jobId?job.retry:retry}/> : <Personalized data={jobId?job.data:data} jobId={jobId}/>}
+    </section>}
+    {studentId && <div className="guided-heading"><h2>Guided learning paths</h2><p>Explore independent, predefined career tracks. These are separate from your personalized roadmap.</p></div>}
     <div className="switches paths" aria-label="Career paths">{paths.map(({name},i)=>{
       const Icon=tracks[i];
       return <button key={name} aria-pressed={i===index} onClick={()=>setIndex(i)}><Icon size={17}/>{name}</button>;
@@ -93,15 +106,6 @@ function LearningMap({studentId}) {
         <div className="panel"><h2><Flag size={17}/>Portfolio project</h2><p>{current.project}</p></div>
       </aside>
     </div>
-    {studentId && <section className="panel market"><div className="between"><h2>Personalized career roadmap</h2><Button to="/jobs?sort=match">Recommended jobs</Button></div>
-      <p>Build your next learning steps from actual open job requirements. The guided paths above remain available as a foundation.</p>
-      <label>Target career <select value={marketCategory} onChange={e=>setMarketCategory(e.target.value)}><option value="">All careers</option>{categories.map(c=><option key={c}>{c}</option>)}</select></label> <Button variant="secondary" onClick={retry}>Refresh demand</Button>
-    </section>}
-    {studentId && (status!=="ready"?<LoadState status={status} label="profile skills and job demand" onRetry={retry}/>:<section className="panel market">
-      <div className="between"><h2>Skills to learn · {marketCategory || "All careers"}</h2><Link to="/profile">Edit profile <ArrowRight size={15}/></Link></div>
-      <p>Based on your profile across {data.totalJobs} open listings. Your profile skills are {data.mySkills.join(", ")||"not set yet"}.</p>
-      {!data.jobsWithSkills?<p>No open jobs with skill requirements yet.</p>:!data.missing.length?<p>Your profile covers all listed skills.</p>:<div className="flex flex-wrap gap-2">{data.missing.map((m,i)=><button key={m.skill} onClick={()=>inspect([m.skill,"This skill is missing from your profile. Add it once you can use it in a project.",m.resource?.url])}>{i+1}. {m.skill} · {m.jobsRequiring} {m.jobsRequiring===1?"job":"jobs"} <ChevronRight size={14}/></button>)}</div>}
-    </section>)}
     <dialog className="skill-dialog" ref={modal} aria-labelledby="skill-title" onClose={()=>setFocus(null)}>
       {focus && <><div className="between"><h2 id="skill-title">{focus[0]}</h2><button aria-label="Close" onClick={()=>modal.current.close()}><X/></button></div>
         <p>{focus[1]}</p>
@@ -109,5 +113,23 @@ function LearningMap({studentId}) {
         {mine.has(normalize(focus[0]))?<Button to="/profile" variant="secondary">Manage in profile</Button>:<Button onClick={()=>{toggle(focus[0]);modal.current.close();}}>{known(focus[0])?<><Circle size={16}/>Mark incomplete</>:<><Check size={16}/>Mark complete</>}</Button>}
       </>}
     </dialog>
+  </div>;
+}
+
+function Personalized({data,jobId}) {
+  const matched=jobId?data.matched.map(skill=>({skill})):data.matched||[];
+  const missing=data.missing;
+  const total=matched.length+missing.length;
+  const percent=total?Math.round(100*matched.length/total):null;
+  return <div className="personal-roadmap">
+    <div className="personal-overview">
+      <div><small>{jobId ? "SELECTED OPPORTUNITY" : "CAREER DEMAND"}</small><h3>{jobId?data.jobTitle:`${data.totalJobs} open listings`}</h3></div>
+      <div className="progress-summary"><span className="ring" style={{"--fill":(percent||0)+"%"}}><b>{percent===null?"N/A":percent+"%"}</b></span><div><strong>{matched.length} of {total} required skills in profile</strong><p>{missing.length} skills to learn</p></div></div>
+      <Button to="/profile" variant="secondary">Update profile skills <ArrowRight size={16}/></Button>
+    </div>
+    {!total && <p>No listed skill requirements.</p>}
+    {!!matched.length && <section className="personal-skills"><h3>Skills you have</h3><ul className="matched-skills">{matched.map(m=><li key={m.skill}><CircleCheck size={16}/>{m.skill}</li>)}</ul></section>}
+    {!!total && !missing.length && <div className="roadmap-complete"><CircleCheck size={24}/><div><strong>All listed skills matched</strong><p>Your profile covers all listed requirements. This does not guarantee hiring eligibility.</p></div></div>}
+    {!!missing.length && <section className="personal-skills"><h3>Your learning priorities</h3><ol className="priority-list">{missing.map((m,i)=>{const resource=learningResource(m.skill,m.resource);return <li className="priority-card" key={m.skill}><span className="priority-number">{i+1}</span><div className="priority-copy"><h4>{m.skill}</h4><p>{jobId?"Required for this job":`${m.jobsRequiring} open job(s) require this skill`}</p></div><a className="priority-resource" href={resource.url} target="_blank" rel="noopener noreferrer" aria-label={`${resource.label} for ${m.skill} (opens in a new tab)`}>{resource.label}<ExternalLink size={16}/></a></li>})}</ol></section>}
   </div>;
 }

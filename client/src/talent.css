@@ -337,3 +337,31 @@ main small{color:var(--quiet);font-size:13px}
 .match-preview { display:grid; gap:.45rem; padding:.75rem; border:1px solid rgba(139,92,246,.35); border-radius:.65rem; }
 .match-preview progress { width:100%; height:.5rem; accent-color:#8b5cf6; }
 .match-preview small { overflow-wrap:anywhere; }
+
+/* Personalized roadmap: independent of the guided milestone graph. */
+.roadmap-actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.roadmap-actions label{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.market .between .tb-primary{color:white}
+.personal-roadmap{margin-top:20px;display:grid;gap:22px}
+.personal-overview{display:grid;gap:12px;padding:20px;border:1px solid var(--line);border-radius:12px;background:#10101c}
+.personal-overview h3{font-size:20px;font-weight:650;margin-top:4px}
+.personal-overview small{font-size:11px;letter-spacing:.08em;color:var(--iris)}
+.personal-overview .progress-summary{margin:0}
+.personal-overview .ring{flex:none}
+.personal-overview .tb-button{justify-self:start}
+.personal-skills h3{font-size:16px;font-weight:650;margin-bottom:12px}
+.matched-skills{display:flex;flex-wrap:wrap;gap:8px;list-style:none;padding:0}
+.matched-skills li{display:inline-flex;align-items:center;gap:7px;border:1px solid #246055;background:#133930;color:#86efac;border-radius:8px;padding:7px 11px;min-width:0}
+.priority-list{display:grid;gap:10px;list-style:none;padding:0;margin:0}
+.priority-card{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:14px;padding:14px;border:1px solid var(--line);border-radius:12px;background:#191928}
+.priority-number{display:grid;place-items:center;min-width:36px;height:36px;padding:0 8px;border-radius:9px;background:#30214d;color:#d3bfff;font-weight:650}
+.priority-copy h4{font-size:15px;font-weight:650}
+.market .priority-copy p,.market .roadmap-complete p{margin:4px 0 0;font-size:13px}
+.priority-resource{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:8px 12px;border:1px solid #51406f;border-radius:8px;color:#d3bfff;background:#251e3e;font-size:13px;font-weight:550;text-align:center}
+.priority-resource:hover{background:#382756;color:white}
+.priority-resource:focus-visible{outline:2px solid #b99cff;outline-offset:3px}
+.roadmap-complete{display:flex;align-items:flex-start;gap:12px;border:1px solid #246055;background:#133930;border-radius:12px;padding:16px;color:#86efac}
+.roadmap-complete svg{flex:none}
+.guided-heading{margin:32px 0 14px}
+.guided-heading p{color:var(--quiet);font-size:14px;margin-top:6px}
+@media(max-width:600px){.priority-card{grid-template-columns:auto minmax(0,1fr);gap:10px}.priority-resource{grid-column:1/-1;justify-self:stretch}.personal-overview{padding:14px}.roadmap-actions{align-items:stretch}.roadmap-actions label{width:100%}}
