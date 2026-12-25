@@ -1,10 +1,11 @@
 import { useCallback } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { modes, categories } from "../lib/listingOptions";
 import { useTitle } from "../lib/useTitle";
 import Summit from "../components/Summit";
 import { Search, SearchX, SlidersHorizontal } from "lucide-react";
-import { API } from "../lib/api";
+import { useAuth } from "../context/useAuth";
+import { API, apiFetch } from "../lib/api";
 import { useRemoteData } from "../lib/useRemoteData";
 import { requireRecords } from "../lib/remoteData";
 import LoadState from "../components/LoadState";
@@ -24,7 +25,12 @@ function Jobs() {
   const location = searchParams.get("location") || "";
   const mode = searchParams.get("workMode") || "";
   const category = searchParams.get("category") || "";
-  const sort = searchParams.get("sort") || "latest";
+  const { user, role, profileStatus } = useAuth();
+  const student = !!user && role === "student" && profileStatus === "ready";
+  const requestedSort = searchParams.get("sort") || "latest";
+  const sort = requestedSort === "match" && !student ? "latest" : requestedSort;
+  const personalized = sort === "match";
+  const minMatch = searchParams.get("minMatch") || "1";
   const rawPage = searchParams.get("page");
   const page = /^[1-9][0-9]{0,2}$/.test(rawPage || "") && Number(rawPage) <= 200 ? Number(rawPage) : 1;
   const params = new URLSearchParams();
@@ -33,21 +39,26 @@ function Jobs() {
   if (location) params.set("location", location);
   if (mode) params.set("workMode", mode);
   if (category) params.set("category", category);
-  if (sort !== "latest") params.set("sort", sort);
+  if (personalized) params.set("minMatch", minMatch);
+  else if (sort !== "latest") params.set("sort", sort);
   params.set("page", String(page));
   const query = params.toString();
   const load = useCallback(async signal => {
-    const res = await fetch(`${API}/api/jobs?${query}`, { signal });
-    if (!res.ok) throw new Error("Failed to load jobs");
-    const result = await res.json();
+    let result;
+    if (personalized) result = await apiFetch(`/api/roadmap/recommendations?${query}`, { signal, cache: "no-store" });
+    else {
+      const res = await fetch(`${API}/api/jobs?${query}`, { signal });
+      if (!res.ok) throw new Error("Failed to load jobs");
+      result = await res.json();
+    }
     if (result?.page !== page || typeof result.hasMore !== "boolean") throw new Error("Invalid page response");
-    return { jobs: requireRecords(result.jobs), hasMore: result.hasMore };
-  }, [query, page]);
-  const { status, data, retry } = useRemoteData(query, load, { delay: 400 });
+    return { jobs: requireRecords(result.jobs), hasMore: result.hasMore, hasProfileSkills: result.hasProfileSkills };
+  }, [query, page, personalized]);
+  const { status, data, retry } = useRemoteData(`${personalized ? user.id : "public"}:${query}`, load, { delay: 400 });
   const jobs = data?.jobs || [];
   const loading = status === "loading";
   const error = status === "error";
-  const hasFilters = search || type || location || mode || category;
+  const hasFilters = search || type || location || mode || category || personalized;
 
   const updateFilter = (name, value) => {
     const next = new URLSearchParams(searchParams);
@@ -81,14 +92,22 @@ function Jobs() {
           <datalist id="cities">{["Colombo","Kandy","Galle","Jaffna","Negombo","Matara","Kurunegala"].map(c=><option key={c} value={c}/>)}</datalist>
           <label>Work mode<select value={mode} onChange={e=>updateFilter("workMode",e.target.value)}><option value="">All work modes</option>{modes.map(m=><option key={m}>{m}</option>)}</select></label>
           <label>Technology category<select value={category} onChange={e=>updateFilter("category",e.target.value)}><option value="">All categories</option>{categories.map(c=><option key={c}>{c}</option>)}</select></label>
+          {student && <label>Skill match<select value={personalized ? minMatch : "off"} onChange={e=>{
+            const next = new URLSearchParams(searchParams);
+            next.delete("page");
+            if(e.target.value === "off") {next.delete("minMatch");next.delete("sort");}
+            else {next.set("sort","match");next.set("minMatch",e.target.value);}
+            setSearchParams(next,{replace:true});
+          }}><option value="off">All jobs</option><option value="1">Any matching skills</option><option value="50">50% or more</option><option value="75">75% or more</option><option value="100">100% match</option></select></label>}
         </aside>
         <section>
           <div className="between results"><div><h2>Explore opportunities</h2>
             {!loading&&!error&&<small aria-live="polite">{jobs.length} on this page · Page {page}</small>}</div>
             <select aria-label="Sort jobs" value={sort} onChange={e=>updateFilter("sort",e.target.value)}>
-              <option value="latest">Newest first</option><option value="oldest">Oldest first</option><option value="stipend">Highest pay</option>
+              {student && <option value="match">Best skill match</option>}<option value="latest">Newest first</option><option value="oldest">Oldest first</option><option value="stipend">Highest pay</option>
             </select>
           </div>
+      {personalized && <p className="text-sm text-muted mb-4">Ranked by required skills in your profile, not hiring eligibility. Jobs without listed skills are excluded. <Link to="/profile">Update your skills</Link> or <button onClick={retry}>refresh matches</button>.</p>}
       {error && <LoadState status="error" label="jobs" onRetry={retry} />}
 
       {/* Loading skeletons */}
@@ -105,7 +124,7 @@ function Jobs() {
         <EmptyState
           icon={SearchX}
           title="No jobs found"
-          text="Try a different keyword or remove some filters."
+          text={personalized && data?.hasProfileSkills === false ? "Add skills to your student profile to receive recommendations." : "Try a different keyword or remove some filters."}
           action={hasFilters && <Button onClick={clearFilters}>Clear filters</Button>}
         />
       )}

@@ -1,8 +1,9 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useCallback } from "react";
 import { Link } from "react-router-dom";
 import { Map as MapIcon, Code2, Workflow, ChartNoAxesCombined, BrainCircuit, ChevronRight, CircleCheck, Circle, ExternalLink, X, Flag, ArrowRight, Check, Layers, Terminal, Braces, BookOpen } from "lucide-react";
 import { useAuth } from "../context/useAuth";
 import { apiFetch } from "../lib/api";
+import { categories } from "../lib/listingOptions";
 import { paths } from "../lib/paths";
 import { useTitle } from "../lib/useTitle";
 import { useRemoteData } from "../lib/useRemoteData";
@@ -13,8 +14,8 @@ import Summit from "../components/Summit";
 const tracks=[Code2,Workflow,ChartNoAxesCombined,BrainCircuit];
 const symbols=[Code2,Layers,Terminal,Braces,Workflow,BookOpen];
 const normalize=s=>s.trim().toLowerCase().replace(/\s+/g," ");
-const summary=async signal=>{
-  const data=await apiFetch("/api/roadmap/summary/all",{signal});
+const summary=async (signal, category)=>{
+  const data=await apiFetch("/api/roadmap/summary/all"+(category?"?"+new URLSearchParams({category}):""),{signal,cache:"no-store"});
   if(!Array.isArray(data?.mySkills)||data.mySkills.some(s=>typeof s!=="string")||
     !Array.isArray(data.missing)||data.missing.some(m=>typeof m?.skill!=="string")) throw new Error("Invalid roadmap data");
   return data;
@@ -32,7 +33,9 @@ export default function Roadmap({publicOnly=false}) {
 }
 function LearningMap({studentId}) {
   useTitle("Career Roadmap");
-  const {status,data,retry}=useRemoteData(studentId,summary,{enabled:!!studentId});
+  const [marketCategory,setMarketCategory]=useState("");
+  const loadSummary=useCallback(signal=>summary(signal,marketCategory),[marketCategory]);
+  const {status,data,retry}=useRemoteData(`${studentId}:${marketCategory}`,loadSummary,{enabled:!!studentId});
   const key="tb:learning:v1:"+(studentId||"visitor");
   const [checked,setChecked]=useState(()=>readProgress(key));
   const [temporary,setTemporary]=useState(false);
@@ -90,10 +93,14 @@ function LearningMap({studentId}) {
         <div className="panel"><h2><Flag size={17}/>Portfolio project</h2><p>{current.project}</p></div>
       </aside>
     </div>
+    {studentId && <section className="panel market"><div className="between"><h2>Personalized career roadmap</h2><Button to="/jobs?sort=match">Recommended jobs</Button></div>
+      <p>Build your next learning steps from actual open job requirements. The guided paths above remain available as a foundation.</p>
+      <label>Target career <select value={marketCategory} onChange={e=>setMarketCategory(e.target.value)}><option value="">All careers</option>{categories.map(c=><option key={c}>{c}</option>)}</select></label> <Button variant="secondary" onClick={retry}>Refresh demand</Button>
+    </section>}
     {studentId && (status!=="ready"?<LoadState status={status} label="profile skills and job demand" onRetry={retry}/>:<section className="panel market">
-      <div className="between"><h2>Skills in open jobs</h2><Link to="/profile">Edit profile <ArrowRight size={15}/></Link></div>
+      <div className="between"><h2>Skills to learn · {marketCategory || "All careers"}</h2><Link to="/profile">Edit profile <ArrowRight size={15}/></Link></div>
       <p>Based on your profile across {data.totalJobs} open listings. Your profile skills are {data.mySkills.join(", ")||"not set yet"}.</p>
-      {!data.jobsWithSkills?<p>No open jobs with skill requirements yet.</p>:!data.missing.length?<p>Your profile covers all listed skills.</p>:<div className="flex flex-wrap gap-2">{data.missing.map(m=><button key={m.skill} onClick={()=>inspect([m.skill,"This skill is missing from your profile. Add it once you can use it in a project.",m.resource?.url])}>{m.skill} · {m.jobsRequiring} {m.jobsRequiring===1?"job":"jobs"} <ChevronRight size={14}/></button>)}</div>}
+      {!data.jobsWithSkills?<p>No open jobs with skill requirements yet.</p>:!data.missing.length?<p>Your profile covers all listed skills.</p>:<div className="flex flex-wrap gap-2">{data.missing.map((m,i)=><button key={m.skill} onClick={()=>inspect([m.skill,"This skill is missing from your profile. Add it once you can use it in a project.",m.resource?.url])}>{i+1}. {m.skill} · {m.jobsRequiring} {m.jobsRequiring===1?"job":"jobs"} <ChevronRight size={14}/></button>)}</div>}
     </section>)}
     <dialog className="skill-dialog" ref={modal} aria-labelledby="skill-title" onClose={()=>setFocus(null)}>
       {focus && <><div className="between"><h2 id="skill-title">{focus[0]}</h2><button aria-label="Close" onClick={()=>modal.current.close()}><X/></button></div>

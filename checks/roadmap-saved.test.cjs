@@ -34,7 +34,7 @@ function setup({ skills = [" HTML ", "html", null], jobs = [], missing = false, 
       },
     },
     Job: {
-      async find(query) { calls.push(["jobs", query]); return jobs; },
+      find(query) { calls.push(["jobs", query]); return Object.assign(Promise.resolve(jobs), { limit() { return this; }, maxTimeMS() { return this; }, lean() { return this; } }); },
       async findById(key) { calls.push(["job", key]); return jobs[0] || null; },
     },
     async withOpenJob(key, fn) {
@@ -50,8 +50,8 @@ function setup({ skills = [" HTML ", "html", null], jobs = [], missing = false, 
   const src = fs.readFileSync(path.join(__dirname, "../server/routes/profileRoutes.js"), "utf8")
     .replace(/^import .*;\s*$/gm, "").replace(/export default router;?/, "");
   vm.runInNewContext("(function(){" + src + "})()", ctx);
-  async function run(route, { role = "student", key = id, body } = {}) {
-    const req = { user: { id: "me" }, role, params: { jobId: key }, body };
+  async function run(route, { role = "student", key = id, body, query } = {}) {
+    const req = { user: { id: "me" }, role, params: { jobId: key }, body, query };
     const res = { code: 200, status(n) { this.code = n; return this; }, json(data) { this.data = data; } };
     let allowed = false;
     const handlers = routes[route];
@@ -143,4 +143,40 @@ test("Explicit saved state must be boolean", async () => {
   const { run, calls } = setup();
   assert.equal((await run("put/saved/:jobId", { body: { saved: "false" } })).code, 400);
   assert.equal(calls.length, 0);
+});
+
+
+test("Recommendations rank all matching jobs before pagination", async () => {
+  const jobs = Array.from({length: 25}, (_, i) => ({_id: String(i), skills: ["HTML", "CSS"]}));
+  jobs.push({_id: "best", skills: [" html ", "HTML"]}, {_id: "unknown", skills: []});
+  const {run} = setup({jobs});
+  const first = await run("get/recommendations");
+  assert.equal(first.data.jobs[0]._id, "best");
+  assert.equal(first.data.jobs[0].matchPercent, 100);
+  assert.equal(first.data.jobs.length, 24);
+  assert.equal(first.data.hasMore, true);
+  const second = await run("get/recommendations", {query: {page: "2"}});
+  assert.equal(second.data.jobs.length, 2);
+  assert.equal(second.data.hasMore, false);
+});
+test("Recommendations use profile identity, literal search and threshold", async () => {
+  const {run,calls} = setup({jobs: [{skills:["HTML","CSS"]},{skills:["HTML"]}]});
+  const {data} = await run("get/recommendations", {query:{minMatch:"75", search:"a.*", category:"Frontend"}});
+  assert.equal(data.jobs.length, 1);
+  assert.equal(calls[0][1].userId, "me");
+  assert.equal(calls[1][1].title.$regex, "a\\.\\*");
+  assert.equal(calls[1][1].isOpen, true);
+  assert.equal(calls[1][1].category, "Frontend");
+});
+test("Recommendations reject non-students and malformed filters", async () => {
+  const {run,calls} = setup();
+  assert.equal((await run("get/recommendations", {role:"employer"})).code, 403);
+  assert.equal((await run("get/recommendations", {query:{minMatch:{}}})).code, 400);
+  assert.equal(calls.length, 0);
+});
+test("Career demand is scoped to selected category", async () => {
+  const {run,calls} = setup({jobs:[{skills:["Docker"]}]});
+  const {data} = await run("get/summary/all", {query:{category:"DevOps"}});
+  assert.equal(data.missing[0].skill, "Docker");
+  assert.deepEqual(plain(calls[1][1]), {isOpen:true, category:"DevOps"});
 });
