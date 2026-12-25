@@ -1,27 +1,31 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { supabase } from "../lib/supabase";
 import { apiFetch } from "../lib/api";
 import { isExpired, isRejectedSession, nextSession, sessionKey } from "../lib/sessionLifecycle";
 import { AuthContext } from "./authContextValue";
+import { previewAuthValue } from "./previewAuthValue";
+import { PREVIEW_MODE } from "../lib/previewMode";
 
 const CHECK_TIMEOUT = 12000;
 
 export function AuthProvider({ children }) {
+  return PREVIEW_MODE
+    ? <AuthContext.Provider value={previewAuthValue}>{children}</AuthContext.Provider>
+    : <AuthenticatedAuthProvider>{children}</AuthenticatedAuthProvider>;
+}
+
+function AuthenticatedAuthProvider({ children }) {
   const [auth, setAuth] = useState({ session: null, ready: false, generation: 0, error: "" });
   const [revision, setRevision] = useState(0);
   const [sessionRevision, setSessionRevision] = useState(0);
   const [result, setResult] = useState(null);
   const [signingOut, setSigningOut] = useState(false);
   const logoutLock = useRef(false);
+  const supabaseRef = useRef(null);
 
   useEffect(() => {
     let active = true;
     let events = 0;
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-      // Never await Supabase calls from inside this callback.
-      events++;
-      if (active) setAuth(previous => nextSession(previous, session));
-    });
+    let subscription;
     // A late bootstrap promise may not override a newer auth event.
     const eventAtStart = 0;
     const timeout = setTimeout(() => {
@@ -30,7 +34,19 @@ export function AuthProvider({ children }) {
         setAuth(previous => nextSession(previous, previous.session, "Session check timed out. Try again."));
       }
     }, CHECK_TIMEOUT);
-    void Promise.resolve().then(() => supabase.auth.getSession()).then(({ data, error }) => {
+    void import("../lib/supabase").then(({ supabase }) => {
+      if (!active) return null;
+      supabaseRef.current = supabase;
+      const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+        // Never await Supabase calls from inside this callback.
+        events++;
+        if (active) setAuth(previous => nextSession(previous, session));
+      });
+      subscription = listener.subscription;
+      return supabase.auth.getSession();
+    }).then(result => {
+      if (!result) return;
+      const { data, error } = result;
       if (!active || events !== eventAtStart) return;
       clearTimeout(timeout);
       if (error) throw error;
@@ -43,7 +59,7 @@ export function AuthProvider({ children }) {
     return () => {
       active = false;
       clearTimeout(timeout);
-      listener.subscription.unsubscribe();
+      subscription?.unsubscribe();
     };
   }, [sessionRevision]);
 
@@ -58,7 +74,8 @@ export function AuthProvider({ children }) {
   // Re-check stored session at the expiry boundary and when the browser returns
   // from sleep. SDK refresh events handle normal token rotation.
   useEffect(() => {
-    if (!token || auth.error) return;
+    const supabase = supabaseRef.current;
+    if (!token || auth.error || !supabase) return;
     let active = true;
     let checking = false;
     let checkTimeout;
@@ -105,7 +122,8 @@ export function AuthProvider({ children }) {
   }, [token, auth.session, auth.error]);
 
   useEffect(() => {
-    if (!userId || auth.error || !token) return;
+    const supabase = supabaseRef.current;
+    if (!userId || auth.error || !token || !supabase) return;
     let cancelled = false;
     let controller;
     let timeout;
@@ -165,6 +183,8 @@ export function AuthProvider({ children }) {
 
   const signOut = useCallback(async () => {
     if (logoutLock.current) return false;
+    const supabase = supabaseRef.current;
+    if (!supabase) return false;
     logoutLock.current = true;
     setSigningOut(true);
     try {

@@ -18,9 +18,15 @@ export const connectDB = async () => {
   if (!connectionAttempt) {
     connectionAttempt = (async () => {
       try {
+        const previewOptions = process.env.PREVIEW_MODE === "true"
+          ? { autoIndex: false, autoCreate: false }
+          : {};
         await mongoose.connect(
           process.env.MONGO_URI,
-          process.env.DB_MODE === "local" ? { serverSelectionTimeoutMS: 15000 } : {}
+          {
+            ...(process.env.DB_MODE === "local" ? { serverSelectionTimeoutMS: 15000 } : {}),
+            ...previewOptions,
+          }
         );
         if (process.env.DB_MODE === "local") {
           await checkLocalDB();

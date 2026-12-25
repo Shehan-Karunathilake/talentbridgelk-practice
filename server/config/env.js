@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import { isAtlasClient, isLocalUri } from "./databaseMode.js";
+import { isAtlasClient, isLocalUri, isPreviewClient } from "./databaseMode.js";
 
 function isMongoUri(value) {
   if (
@@ -69,6 +69,24 @@ function isPublicKey(value) {
 
 export function validateEnvironment(env = process.env) {
   const errors = [];
+  const vercelPreview = env.VERCEL === "1" && env.VERCEL_ENV === "preview";
+  const vercelProduction = env.VERCEL === "1" && env.VERCEL_ENV === "production";
+  let previewMode = false;
+
+  if (env.PREVIEW_MODE === undefined) {
+    if (vercelPreview) errors.push("PREVIEW_MODE must be true for Vercel Preview");
+  } else if (!["true", "false"].includes(env.PREVIEW_MODE)) {
+    errors.push("PREVIEW_MODE must be true or false");
+  } else {
+    previewMode = env.PREVIEW_MODE === "true";
+  }
+
+  if (vercelPreview && !previewMode) {
+    errors.push("Vercel Preview requires PREVIEW_MODE=true");
+  }
+  if (vercelProduction && previewMode) {
+    errors.push("PREVIEW_MODE must be false in Vercel Production");
+  }
 
   function required(name, validate, message) {
     const value = env[name];
@@ -102,24 +120,38 @@ export function validateEnvironment(env = process.env) {
     }
   }
 
-  // Supabase project configuration
-  required(
-    "SUPABASE_URL",
-    isSupabaseUrl,
-    "must be a valid HTTPS project URL"
-  );
+  if (previewMode) {
+    if (mode !== "cloud") errors.push("Preview mode requires DB_MODE=cloud");
+    if (isMongoUri(env.MONGO_URI || "") &&
+        !isPreviewClient(new mongoose.mongo.MongoClient(env.MONGO_URI))) {
+      errors.push("MONGO_URI must target the dedicated talentbridge_preview database and user");
+    }
+    if ((env.CV_ALLOW_LEGACY || "false") !== "false") {
+      errors.push("Preview mode must disable legacy CV access");
+    }
+    if (env.EMAIL_USER || env.EMAIL_PASS) {
+      errors.push("Preview mode must disable email notifications");
+    }
+  } else {
+    // Supabase project configuration is required for normal authenticated mode.
+    required(
+      "SUPABASE_URL",
+      isSupabaseUrl,
+      "must be a valid HTTPS project URL"
+    );
 
-  required(
-    "SUPABASE_ANON_KEY",
-    isPublicKey,
-    "must be a publishable or legacy anon key"
-  );
+    required(
+      "SUPABASE_ANON_KEY",
+      isPublicKey,
+      "must be a publishable or legacy anon key"
+    );
 
-  required(
-    "SUPABASE_SECRET_KEY",
-    (value) => /^sb_secret_[A-Za-z0-9_-]+$/.test(value),
-    "must be a server-only Supabase secret key"
-  );
+    required(
+      "SUPABASE_SECRET_KEY",
+      (value) => /^sb_secret_[A-Za-z0-9_-]+$/.test(value),
+      "must be a server-only Supabase secret key"
+    );
+  }
 
   // Server port validation
   const portValue = env.PORT || "5000";
@@ -175,5 +207,5 @@ export function validateEnvironment(env = process.env) {
     );
   }
 
-  return Object.freeze({ port });
+  return Object.freeze({ port, previewMode });
 }

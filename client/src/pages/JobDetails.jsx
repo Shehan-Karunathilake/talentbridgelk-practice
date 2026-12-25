@@ -11,6 +11,7 @@ import { learningResource } from "../lib/learningResource";
 import Card from "../components/ui/Card";
 import Badge from "../components/ui/Badge";
 import Button from "../components/ui/Button";
+import { PREVIEW_MODE } from "../lib/previewMode";
 
 function JobDetails() {
   const { id } = useParams();
@@ -231,7 +232,9 @@ function JobDetailsContent({ id, auth }) {
       )}
 
       <div className="mt-6 space-y-3 panel">
-        {loading ? (
+        {PREVIEW_MODE ? (
+          <p className="text-sm text-muted" role="note">Applications, saved jobs, and CV access are disabled in restricted preview mode.</p>
+        ) : loading ? (
           <p className="text-sm text-muted">Checking account access...</p>
         ) : !user ? (
           <Button size="lg" onClick={() => navigate("/login")}>Sign in to apply or save</Button>

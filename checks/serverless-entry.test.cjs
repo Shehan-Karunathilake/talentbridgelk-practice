@@ -25,7 +25,9 @@ function setEnvironment(values) {
 test("Server module exports an Express application for Vercel", async () => {
   const restore = setEnvironment({
     VERCEL: "1",
+    VERCEL_ENV: "production",
     DB_MODE: "cloud",
+    PREVIEW_MODE: "false",
     MONGO_URI: "mongodb+srv://test:dummy@cluster.example.mongodb.net/talentbridge",
     SUPABASE_URL: "https://demo.supabase.co",
     SUPABASE_ANON_KEY: "sb_publishable_TEST_ONLY",

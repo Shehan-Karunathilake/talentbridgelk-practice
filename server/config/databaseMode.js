@@ -4,6 +4,8 @@ export const LOCAL_DB = "talentbridge_local";
 export const LOCAL_REPLICA = "talentbridge-local";
 export const LOCAL_HOST = "mongo:27017";
 export const LOCAL_USER = "talentbridge_app";
+export const PREVIEW_DB = "talentbridge_preview";
+export const PREVIEW_USER = "talentbridge_preview";
 const passwordPattern = /^[a-f0-9]{64}$/;
 
 export function localUri(password) {
@@ -26,6 +28,16 @@ export function isAtlasClient(client) {
       options.credentials?.source === LOCAL_DB || options.replicaSet === LOCAL_REPLICA) return false;
   if (options.srvHost) return atlasHost(options.srvHost);
   return Boolean(options.hosts?.length && options.hosts.every(host => atlasHost(host.host)));
+}
+
+export function isPreviewClient(client) {
+  const options = client.options;
+  return isAtlasClient(client) &&
+    options.dbName === PREVIEW_DB &&
+    options.credentials?.username === PREVIEW_USER &&
+    options.credentials?.source === PREVIEW_DB &&
+    typeof options.credentials?.password === "string" &&
+    options.credentials.password.length > 0;
 }
 
 export function assertLocalTarget(mode, uri) {

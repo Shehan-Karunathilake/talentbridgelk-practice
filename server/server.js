@@ -12,21 +12,25 @@ let disconnectDB;
 let checkLocalDB;
 let config;
 let initializationError;
+let previewMode = false;
 
-app.use(cors());
-app.use(express.json());
 app.use(async (req, res, next) => {
   await initialization;
   if (initializationError) {
     return res.status(503).json({ message: "Service initialization failed. Try again." });
   }
 
-  try {
-    await connectDB();
-    next();
-  } catch {
-    res.status(503).json({ message: "Service temporarily unavailable. Try again." });
+  if (previewMode) {
+    const publicPath = req.path === "/" ||
+      req.path === "/api/jobs" ||
+      /^\/api\/jobs\/[^/]+$/.test(req.path);
+    if (!publicPath || !["GET", "HEAD", "OPTIONS"].includes(req.method)) {
+      return res.status(403).json({ message: "This endpoint is unavailable in restricted preview mode." });
+    }
   }
+
+  if (req.method === "OPTIONS") return next();
+  next();
 });
 
 async function initializeApplication() {
@@ -54,6 +58,7 @@ async function initializeApplication() {
     throw error;
   }
 
+  previewMode = config.previewMode;
   console.log(`Environment configuration validated (${process.env.DB_MODE} database mode)`);
 
   // Vercel must use its platform resolver for Atlas SRV lookups.
@@ -61,24 +66,20 @@ async function initializeApplication() {
     dns.setServers(["8.8.8.8", "1.1.1.1"]);
   }
 
-  // Load modules only after environment validation.
+  app.use(cors(previewMode ? { methods: ["GET", "HEAD"] } : undefined));
+  app.use(express.json());
+  app.use(async (req, res, next) => {
+    try {
+      await connectDB();
+      next();
+    } catch {
+      res.status(503).json({ message: "Service temporarily unavailable. Try again." });
+    }
+  });
+
+  // Load only public data modules in preview; protected modules initialize Supabase clients.
   ({ connectDB, disconnectDB, checkLocalDB } = await import("./config/db.js"));
   const { default: Job } = await import("./models/Job.js");
-
-  const { default: applicationRoutes } =
-    await import("./routes/applicationRoutes.js");
-
-  const { default: profileRoutes } =
-    await import("./routes/profileRoutes.js");
-
-  const { default: employerRoutes } =
-    await import("./routes/employerRoutes.js");
-
-  const { default: roadmapRoutes } =
-    await import("./routes/roadmapRoutes.js");
-
-  const { default: adminRoutes } =
-    await import("./routes/adminRoutes.js");
 
   // API health endpoint
   app.get("/", async (req, res) => {
@@ -151,20 +152,24 @@ async function initializeApplication() {
     }
   });
 
-  // Application routes
-  app.use("/api/applications", applicationRoutes);
+  if (!previewMode) {
+    const { default: applicationRoutes } =
+      await import("./routes/applicationRoutes.js");
+    const { default: profileRoutes } =
+      await import("./routes/profileRoutes.js");
+    const { default: employerRoutes } =
+      await import("./routes/employerRoutes.js");
+    const { default: roadmapRoutes } =
+      await import("./routes/roadmapRoutes.js");
+    const { default: adminRoutes } =
+      await import("./routes/adminRoutes.js");
 
-  // Student profile routes
-  app.use("/api/profile", profileRoutes);
-
-  // Employer management routes
-  app.use("/api/employer", employerRoutes);
-
-  // Career roadmap routes
-  app.use("/api/roadmap", roadmapRoutes);
-
-  // Administrator routes
-  app.use("/api/admin", adminRoutes);
+    app.use("/api/applications", applicationRoutes);
+    app.use("/api/profile", profileRoutes);
+    app.use("/api/employer", employerRoutes);
+    app.use("/api/roadmap", roadmapRoutes);
+    app.use("/api/admin", adminRoutes);
+  }
 }
 
 const initialization = initializeApplication().catch((error) => {
