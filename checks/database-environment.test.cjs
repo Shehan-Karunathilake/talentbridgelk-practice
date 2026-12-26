@@ -17,17 +17,98 @@ const sample = {
   EMAIL_PASS: "",
 };
 const atlas = "mongodb+srv://" + ["demo", "dummy"].join(":") + "@cluster-demo.example.mongodb.net/talentbridge";
+const previewAtlas = "mongodb+srv://talentbridge_preview_user:preview-only@cluster-demo.example.mongodb.net/talentbridge_preview?authSource=admin";
 const primary = { setName: "talentbridge-local", isWritablePrimary: true, me: "mongo:27017", hosts: ["mongo:27017"] };
 async function validate(overrides) {
   return (await validator).validateEnvironment({ ...sample, ...overrides });
 }
 test("Explicit cloud Atlas configuration accepts SRV and standard seed lists", async () => {
   for (const uri of [atlas, "mongodb://one.example.mongodb.net:27017,two.example.mongodb.net:27017/talentbridge?replicaSet=atlas-demo"]) {
-    assert.deepEqual(await validate({ DB_MODE: "cloud", MONGO_URI: uri }), { port: 5000 });
+    assert.deepEqual(await validate({ DB_MODE: "cloud", MONGO_URI: uri }), { port: 5000, previewMode: false });
+  }
+});
+test("Preview accepts its dedicated read-only target without Supabase credentials", async () => {
+  assert.deepEqual(await validate({
+    DB_MODE: "cloud",
+    PREVIEW_MODE: "true",
+    MONGO_URI: previewAtlas,
+    SUPABASE_URL: "",
+    SUPABASE_ANON_KEY: "",
+    SUPABASE_SECRET_KEY: "",
+  }), { port: 5000, previewMode: true });
+});
+test("Preview rejects production database targets and non-dedicated users", async () => {
+  const badTargets = [
+    atlas,
+    previewAtlas.replace("/talentbridge_preview?", "/talentbridge?"),
+    previewAtlas.replace("talentbridge_preview_user:preview-only", "production_user:preview-only"),
+    previewAtlas.replace("authSource=admin", "authSource=talentbridge_preview"),
+    previewAtlas.replace("talentbridge_preview_user:preview-only@", "talentbridge_preview_user@"),
+  ];
+  for (const MONGO_URI of badTargets) {
+    await assert.rejects(validate({
+      DB_MODE: "cloud",
+      PREVIEW_MODE: "true",
+      MONGO_URI,
+      SUPABASE_URL: "",
+      SUPABASE_ANON_KEY: "",
+      SUPABASE_SECRET_KEY: "",
+    }), /MONGO_URI/);
+  }
+});
+test("Vercel Preview requires restricted mode and Production rejects it", async () => {
+  for (const PREVIEW_MODE of [undefined, "false"]) {
+    await assert.rejects(validate({
+      VERCEL: "1",
+      VERCEL_ENV: "preview",
+      PREVIEW_MODE,
+      DB_MODE: "cloud",
+      MONGO_URI: previewAtlas,
+      SUPABASE_URL: "",
+      SUPABASE_ANON_KEY: "",
+      SUPABASE_SECRET_KEY: "",
+    }), /PREVIEW_MODE/);
+  }
+  assert.deepEqual(await validate({
+    VERCEL: "1",
+    VERCEL_ENV: "preview",
+    PREVIEW_MODE: "true",
+    DB_MODE: "cloud",
+    MONGO_URI: previewAtlas,
+    SUPABASE_URL: "",
+    SUPABASE_ANON_KEY: "",
+    SUPABASE_SECRET_KEY: "",
+  }), { port: 5000, previewMode: true });
+  await assert.rejects(validate({
+    VERCEL: "1",
+    VERCEL_ENV: "production",
+    PREVIEW_MODE: "true",
+    DB_MODE: "cloud",
+    MONGO_URI: previewAtlas,
+    SUPABASE_URL: "",
+    SUPABASE_ANON_KEY: "",
+    SUPABASE_SECRET_KEY: "",
+  }), /Vercel Production/);
+});
+test("Preview rejects invalid mode, local database mode and notification configuration", async () => {
+  for (const overrides of [
+    { PREVIEW_MODE: "yes" },
+    { PREVIEW_MODE: "true", DB_MODE: "local" },
+    { PREVIEW_MODE: "true", EMAIL_USER: "preview@example.invalid" },
+  ]) {
+    await assert.rejects(validate({
+      DB_MODE: "cloud",
+      PREVIEW_MODE: "true",
+      MONGO_URI: previewAtlas,
+      SUPABASE_URL: "",
+      SUPABASE_ANON_KEY: "",
+      SUPABASE_SECRET_KEY: "",
+      ...overrides,
+    }), /PREVIEW_MODE|DB_MODE|email notifications/);
   }
 });
 test("Local mode accepts only the generated authenticated local URI", async () => {
-  assert.deepEqual(await validate({ DB_MODE: "local", MONGO_URI: (await mode).localUri(testPassword) }), { port: 5000 });
+  assert.deepEqual(await validate({ DB_MODE: "local", MONGO_URI: (await mode).localUri(testPassword) }), { port: 5000, previewMode: false });
 });
 for (const [label, uri] of [
   ["missing URI", ""],

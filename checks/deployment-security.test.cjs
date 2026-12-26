@@ -301,15 +301,19 @@ test("Safe environment templates are not ignored", () => {
 
 test("Frontend template contains only safe public configuration", () => {
     verifyTemplate("client/.env.example", {
+        VITE_PREVIEW_MODE: "false",
         VITE_SUPABASE_URL: "",
         VITE_SUPABASE_ANON_KEY: "",
-        VITE_API_URL: "http://localhost:5000"
+        VITE_API_URL: "http://localhost:5000",
+        VITE_PREVIEW_API_URL: ""
     });
 });
 
 test("Backend template contains no real credentials", () => {
     verifyTemplate("server/.env.example", {
         PORT: "5000",
+        DB_MODE: "cloud",
+        PREVIEW_MODE: "false",
         MONGO_URI: "",
         SUPABASE_URL: "",
         SUPABASE_ANON_KEY: "",

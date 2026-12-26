@@ -34,6 +34,22 @@ export function resolveApiBaseUrl(value) {
   }
 }
 
+export function resolvePreviewApiBaseUrl(previewValue, productionValue) {
+  const message =
+    "VITE_PREVIEW_API_URL must be a separate HTTPS origin for the preview backend.";
+  if (typeof previewValue !== "string" || !previewValue.trim()) {
+    throw new Error(message);
+  }
+  const previewUrl = resolveApiBaseUrl(previewValue);
+  const productionUrl = resolveApiBaseUrl(productionValue);
+
+  if (!previewUrl.startsWith("https://") || previewUrl === productionUrl) {
+    throw new Error(message);
+  }
+
+  return previewUrl;
+}
+
 // Build URLs for internal API endpoints only.
 export function buildApiUrl(baseUrl, path) {
   if (
@@ -50,15 +66,27 @@ export function buildApiUrl(baseUrl, path) {
 export function createApiFetcher(
   baseUrl,
   getSession,
-  request = (...args) => fetch(...args)
+  request = (...args) => fetch(...args),
+  { previewMode = false } = {}
 ) {
   return async function apiFetch(path, options = {}) {
     const url = buildApiUrl(baseUrl, path);
+    const method = (options.method || "GET").toUpperCase();
 
-    // Retrieve the authenticated Supabase session.
-    const {
-      data: { session },
-    } = await getSession();
+    if (previewMode) {
+      const route = path.split("?")[0];
+      if (!["GET", "HEAD"].includes(method) ||
+          !(route === "/api/jobs" || /^\/api\/jobs\/[^/]+$/.test(route))) {
+        throw new Error("This request is unavailable in restricted preview mode.");
+      }
+    }
+
+    let session = null;
+    if (!previewMode) {
+      // Retrieve the authenticated Supabase session only in normal mode.
+      const result = await getSession();
+      session = result?.data?.session ?? null;
+    }
 
     const headers = new Headers(options.headers);
 

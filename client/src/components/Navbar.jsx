@@ -5,6 +5,7 @@ import { useAuth } from "../context/useAuth";
 import toast from "react-hot-toast";
 import Button from "./ui/Button";
 import Brand from "./Brand";
+import { PREVIEW_MODE } from "../lib/previewMode";
 
 export default function Navbar() {
   const { user, role, profileStatus, signOut, signingOut } = useAuth();
@@ -38,12 +39,12 @@ export default function Navbar() {
       <button className="menu-trigger" onClick={() => setMenu(open ? null : pathname)} aria-label="Toggle menu" aria-expanded={open} aria-controls="site-nav">{open ? <X/> : <Menu/>}</button>
       <nav aria-label="Main" id="site-nav" className={open?"expanded":""}>
         {links.map(([to,label]) => <NavLink key={to} to={to} onClick={close} className="tb-link">{label}</NavLink>)}
-        {user ? <div className="identity">
+        {!PREVIEW_MODE && user ? <div className="identity">
           <span title={user.email} aria-label={user.email}>{user.email?.[0]?.toUpperCase()}</span>
           <Button variant="secondary" size="sm" disabled={signingOut} onClick={handleSignOut}>
             <LogOut size={16}/>{signingOut ? "Signing out..." : "Sign out"}
           </Button>
-        </div> : <Button to="/login" onClick={close}><LogIn size={16}/> Log in</Button>}
+        </div> : !PREVIEW_MODE && <Button to="/login" onClick={close}><LogIn size={16}/> Log in</Button>}
       </nav>
     </div>
   </header>;

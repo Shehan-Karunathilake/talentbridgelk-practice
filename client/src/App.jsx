@@ -4,8 +4,10 @@ import { Toaster } from "react-hot-toast";
 import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
 import ProtectedRoute from "./components/ProtectedRoute";
+import PreviewNotice, { PreviewBanner } from "./components/PreviewNotice";
 import Home from "./pages/Home";
 import RouteErrorBoundary from "./components/RouteErrorBoundary";
+import { PREVIEW_MODE } from "./lib/previewMode";
 const Jobs = lazy(() => import("./pages/Jobs"));
 const JobDetails = lazy(() => import("./pages/JobDetails"));
 const Login = lazy(() => import("./pages/Login"));
@@ -36,6 +38,7 @@ function App() {
       />
 
       <Navbar />
+      {PREVIEW_MODE && <PreviewBanner />}
 
       <main className="flex-1">
         <RouteErrorBoundary key={pathname}>
@@ -45,7 +48,7 @@ function App() {
           <Route path="/" element={<Home />} />
           <Route path="/jobs" element={<Jobs />} />
           <Route path="/jobs/:id" element={<JobDetails />} />
-          <Route path="/login" element={<Login />} />
+          <Route path="/login" element={PREVIEW_MODE ? <PreviewNotice /> : <Login />} />
           <Route path="/about" element={<About />} />
           <Route path="/faq" element={<FAQ />} />
           <Route path="/paths" element={<Roadmap publicOnly />} />

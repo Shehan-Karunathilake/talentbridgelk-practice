@@ -39,9 +39,10 @@ function legacyKey(role) {
 }
 
 // Test 01
-test("Valid configuration returns only the port", async () => {
+test("Valid normal configuration returns the port and disables preview", async () => {
   assert.deepEqual(await check(), {
     port: 5000,
+    previewMode: false,
   });
 });
 
@@ -77,6 +78,7 @@ test("Accepts local MongoDB URI for development", async () => {
   });
 
   assert.equal(result.port, 5000);
+  assert.equal(result.previewMode, false);
 });
 
 // Test 08
@@ -117,6 +119,7 @@ test("Accepts legacy anon key format", async () => {
   });
 
   assert.equal(result.port, 5000);
+  assert.equal(result.previewMode, false);
 });
 
 // Test 12
@@ -146,6 +149,7 @@ test("Defaults to port 5000 when PORT is missing", async () => {
   });
 
   assert.equal(result.port, 5000);
+  assert.equal(result.previewMode, false);
 });
 
 // Test 15
@@ -190,6 +194,7 @@ test("Allows explicit legacy migration flag", async () => {
   });
 
   assert.equal(result.port, 5000);
+  assert.equal(result.previewMode, false);
 });
 
 // Test 19
